@@ -21,7 +21,7 @@ private:
     UPROPERTY() TObjectPtr<AGlistCharacter> Character;
     UPROPERTY() TObjectPtr<APlayerController> PC;
     UPROPERTY() TObjectPtr<ACharacter> Blocker;
-    TArray<TPair<TWeakObjectPtr<AActor>,FVector>> Parts;
+    TArray<TPair<TWeakObjectPtr<AActor>,FTransform>> Parts;
     FVector NearPosition=FVector::ZeroVector;
     float PhaseTime=0.f,TotalTime=0.f;
     int32 Phase=0;

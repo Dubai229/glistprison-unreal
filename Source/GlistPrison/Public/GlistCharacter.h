@@ -2,6 +2,9 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
 #include "GlistCharacter.generated.h"
+class AGlistDigTool;
+class AGlistDigSite;
+class AGlistDigSite;
 class UCameraComponent;
 class USpringArmComponent;
 class AGlistCellDoorControl;
@@ -68,6 +71,11 @@ public:
     UFUNCTION(BlueprintCallable) void MoveRight(float Value);
     UFUNCTION(BlueprintCallable) void Interact();
     UFUNCTION(Server,Reliable) void ServerInteract(AActor* Target,FRotator InteractionView);
+    AGlistDigTool* GetDigTool() const { return DigTool; }
+    const AGlistDigSite* FindDigWork(FVector& ImpactPoint) const;
+    void SetDigTool(AGlistDigTool* Tool);
+    AActor* FindDigInteraction() const;
+    void NotifyDigGesture(const FVector& Point);
     AGlistPullUpBar* FindPullUpBar() const;
     AGlistPullUpBar* GetPullUpBar() const { return PullUpBar; }
     bool IsSleeping() const { return SleepingBed != nullptr; }
@@ -88,7 +96,13 @@ public:
     bool IsPauseMenuOpen() const { return PauseMenuWidget.IsValid(); }
     UFUNCTION(Server,Reliable) void ServerSubmitGateCode(AGlistCodeGate* Gate,const FString& Code);
     UFUNCTION(Client,Reliable) void ClientGateCodeResult(AGlistCodeGate* Gate,bool bSuccess);
+    UFUNCTION(Client,Unreliable) void ClientDigImpact(bool bHammer);
 protected:
+    UPROPERTY(Replicated) TObjectPtr<AGlistDigTool> DigTool;
+    void UseDigTool();
+    void DropDigTool();
+    UFUNCTION(Server, Unreliable) void ServerUseDigTool(FRotator View);
+    UFUNCTION(Server, Reliable) void ServerDropDigTool();
     virtual void BeginPlay() override;
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
     void UpdateDayNightDebugInput();

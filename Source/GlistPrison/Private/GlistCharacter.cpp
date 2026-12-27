@@ -6,6 +6,7 @@
 #include "GlistAnimInstance.h"
 #include "GlistCrouchTestProbe.h"
 #include "GlistCellDoorControl.h"
+#include "GlistDigSite.h"
 #include "DayNightCycleManager.h"
 #include "GlistRoomDoor.h"
 #include "GlistCodeGate.h"
@@ -192,6 +193,8 @@ void AGlistCharacter::SetupPlayerInputComponent(UInputComponent* Input)
     Input->BindAction(TEXT("GlistView"),IE_Pressed,this,&AGlistCharacter::ToggleView);
     Input->BindAction(TEXT("GlistPause"),IE_Pressed,this,&AGlistCharacter::TogglePauseMenu);
     Input->BindAction(TEXT("GlistInteract"),IE_Pressed,this,&AGlistCharacter::Interact);
+    Input->BindKey(EKeys::LeftMouseButton,IE_Pressed,this,&AGlistCharacter::UseDigTool);
+    Input->BindKey(EKeys::Q,IE_Pressed,this,&AGlistCharacter::DropDigTool);
     Input->BindAction(TEXT("GlistJump"),IE_Pressed,this,&AGlistCharacter::JumpOrPullUp);
     Input->BindAction(TEXT("GlistJump"),IE_Released,this,&ACharacter::StopJumping);
     Input->BindAction(TEXT("GlistCrouch"),IE_Pressed,this,&AGlistCharacter::CrouchPressed);
@@ -287,6 +290,7 @@ void AGlistCharacter::Interact()
     }
     double BedDistance = 0;
     if (auto* Bed = FindSleepingBed(&BedDistance); Bed && BedDistance < Distance) Best = Bed;
+    if (auto* Dig = FindDigInteraction()) Best = Dig;
     if (Best) ServerInteract(Best, View);
 }
 void AGlistCharacter::ServerInteract_Implementation(AActor* Target,FRotator InteractionView)
@@ -307,7 +311,12 @@ void AGlistCharacter::ServerInteract_Implementation(AActor* Target,FRotator Inte
         Bar->TryMount(*this, InteractionView);
         return;
     }
-    if(auto* Bed=Cast<AStaticMeshActor>(Target)) LieOnBed(*Bed);
+    if (auto* Tool = Cast<AGlistDigTool>(Target)) Tool->TryPickUp(*this, InteractionView);
+    else if (auto* Site = Cast<AGlistDigSite>(Target))
+    {
+        if (Site->TryMoveToilet(*this, InteractionView)) MulticastInteractionGesture(Site->GetToiletLocation());
+    }
+    else if(auto* Bed=Cast<AStaticMeshActor>(Target)) LieOnBed(*Bed);
     else if (auto* Control = Cast<AGlistCellDoorControl>(Target))
     {
         if (Control->TryToggle(this)) MulticastInteractionGesture(Control->GetInteractionLocation());
@@ -388,6 +397,7 @@ void AGlistCharacter::Tick(float Dt)
 {
     Super::Tick(Dt);
     UpdateInteractionGesture(Dt);
+    if (IsValid(DigTool)) DigTool->UpdateHeldPose(GetInteractionReach());
     UpdatePullUpInput(Dt);
     FVector Eye=FirstPersonCamera->GetRelativeLocation();Eye.Z=FMath::FInterpTo(Eye.Z,bIsCrouched?CrouchedEyeHeight:StandingCameraZ,Dt,12.f);FirstPersonCamera->SetRelativeLocation(Eye);
     if (const auto* Bench = Cast<AGlistBenchPress>(PullUpBar))
@@ -506,6 +516,7 @@ void AGlistCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutL
     DOREPLIFETIME_CONDITION(AGlistCharacter, bBodyTurning, COND_SkipOwner);
     DOREPLIFETIME_CONDITION(AGlistCharacter, TurnDirection, COND_SkipOwner);
     DOREPLIFETIME(AGlistCharacter,CharacterVariant);
+    DOREPLIFETIME(AGlistCharacter,DigTool);
     DOREPLIFETIME_CONDITION(AGlistCharacter,PullUpMountPosition,COND_OwnerOnly);
     DOREPLIFETIME(AGlistCharacter,PullUpBar);
     DOREPLIFETIME(AGlistCharacter,SleepingBed);

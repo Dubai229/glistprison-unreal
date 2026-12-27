@@ -21,6 +21,15 @@ struct FCellDoorMotion
     UPROPERTY() double StartTime=0.;
 };
 
+USTRUCT(BlueprintType)
+struct FCellPassageSwing
+{
+    GENERATED_BODY()
+
+    UPROPERTY(EditAnywhere, Category="Doors") FVector LocalHinge = FVector::ZeroVector;
+    UPROPERTY(EditAnywhere, Category="Doors") float OpenYaw = 88.f;
+};
+
 /** Replicated door command/state. Each peer evaluates the same movement locally. */
 UCLASS(Blueprintable)
 class GLISTPRISON_API AGlistCellDoorControl : public AActor
@@ -34,6 +43,7 @@ public:
     UPROPERTY(EditInstanceOnly,BlueprintReadOnly,Category="Doors") TObjectPtr<AActor> Panel;
     UPROPERTY(EditAnywhere,Category="Doors",meta=(ClampMin=".2")) float OpenDuration=1.65f;
     UPROPERTY(EditAnywhere,Category="Doors") FVector Travel=FVector(0,-116,0);
+    UPROPERTY(EditInstanceOnly, Category="Doors") TMap<TObjectPtr<AActor>, FCellPassageSwing> PassageSwings;
     UPROPERTY(EditAnywhere,Category="Interaction",meta=(ClampMin="50")) float InteractionRange=240.f;
     UPROPERTY(EditAnywhere,Category="Indicators") TObjectPtr<UMaterialInterface> IndicatorMaterial;
     UPROPERTY(VisibleAnywhere) TObjectPtr<USceneComponent> ControlRoot;
@@ -56,7 +66,14 @@ protected:
     UPROPERTY(ReplicatedUsing=OnRep_Motion) FCellDoorMotion Motion;
     UFUNCTION() void OnRep_Motion();
 private:
-    struct FPart { TWeakObjectPtr<AActor> Actor; FVector Closed; };
+    struct FPart
+    {
+        TWeakObjectPtr<AActor> Actor;
+        FVector Closed;
+        FQuat ClosedRotation;
+        FVector Hinge;
+        float OpenYaw = 0.f;
+    };
     TArray<FPart> Parts;
     TArray<FBox> Passages;
     TArray<TWeakObjectPtr<AActor>> HelpLabels,StatusLabels;

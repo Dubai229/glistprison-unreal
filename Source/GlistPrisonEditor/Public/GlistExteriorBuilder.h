@@ -7,6 +7,7 @@ class UPCGComponent;
 class UPCGGraphInterface;
 class UMaterialInterface;
 class UStaticMesh;
+class UGeometryCollection;
 UCLASS()
 class GLISTPRISONEDITOR_API UGlistExteriorBuilder : public UBlueprintFunctionLibrary
 {
@@ -20,4 +21,10 @@ public:
  static UPCGComponent* CreateForestComponent(UPCGGraphInterface* Graph,FVector Center,FVector Extent,const FString& Label);
  UFUNCTION(BlueprintCallable,Category="Glist|Exterior")
  static bool ConfigureForestMesh(UStaticMesh* Mesh);
+ UFUNCTION(BlueprintCallable,Category="Glist|Exterior")
+ static bool CutDigSiteSubgrade(ALandscape* Terrain, const TArray<FVector>& SiteOrigins);
+ UFUNCTION(BlueprintCallable,Category="Glist|Dig Site")
+ static UGeometryCollection* CreateDigConcreteCollection(UMaterialInterface* Material, const FString& PackagePath);
+ UFUNCTION(BlueprintCallable,Category="Glist|Dig Site")
+ static UGeometryCollection* CreateDigShardCollection(UMaterialInterface* Material, const FString& PackagePath, const TArray<UStaticMesh*>& Pieces);
 };

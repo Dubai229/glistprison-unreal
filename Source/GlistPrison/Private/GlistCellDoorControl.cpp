@@ -66,13 +66,34 @@ void AGlistCellDoorControl::BeginPlay()
         AActor* A=*It;
         if(A->ActorHasTag(TEXT("CellRelease.Moving")))
         {
-            Parts.Add({A,A->GetActorLocation()});
+            FPart& Part = Parts.Add_GetRef({A, A->GetActorLocation(), A->GetActorQuat(), A->GetActorLocation()});
+            if (const FCellPassageSwing* Swing = PassageSwings.Find(A))
+            {
+                Part.Hinge = A->GetActorTransform().TransformPosition(Swing->LocalHinge);
+                Part.OpenYaw = Swing->OpenYaw;
+            }
             TInlineComponentArray<UPrimitiveComponent*> Components(A);
             for(auto* C:Components) C->SetMobility(EComponentMobility::Movable);
         }
         if(A->ActorHasTag(TEXT("CellRelease.Collision"))) Passages.Add(A->GetComponentsBoundingBox(false));
         if(A->ActorHasTag(TEXT("CellRelease.Help"))) HelpLabels.Add(A);
         if(A->ActorHasTag(TEXT("CellRelease.Status"))) StatusLabels.Add(A);
+    }
+    // Cover the full hinge sweep for the closing interlock, including the space behind the doorway.
+    for (const FPart& Part : Parts)
+    {
+        const AActor* Actor = Part.Actor.Get();
+        if (!Actor || FMath::IsNearlyZero(Part.OpenYaw)) continue;
+        const FBox ClosedBounds = Actor->GetComponentsBoundingBox(false);
+        FBox Sweep = ClosedBounds;
+        const int32 Steps = FMath::Max(1, FMath::CeilToInt(FMath::Abs(Part.OpenYaw) / 5.f));
+        for (int32 Step = 1; Step <= Steps; ++Step)
+        {
+            const FQuat Turn(FVector::UpVector, FMath::DegreesToRadians(Part.OpenYaw * Step / Steps));
+            const FTransform AroundHinge(Turn, Part.Hinge - Turn.RotateVector(Part.Hinge));
+            Sweep += ClosedBounds.TransformBy(AroundHinge);
+        }
+        Passages.Add(Sweep);
     }
     if(IndicatorMaterial)
     {
@@ -140,7 +161,19 @@ void AGlistCellDoorControl::StartMotion(float Goal)
 void AGlistCellDoorControl::ApplyMotion()
 {
     const float P=GetProgress(); const float Smooth=P*P*(3.f-2.f*P);
-    for(const FPart& Part:Parts) if(AActor* A=Part.Actor.Get()) A->SetActorLocation(Part.Closed+Travel*Smooth,false,nullptr,ETeleportType::TeleportPhysics);
+    for (const FPart& Part : Parts)
+    {
+        AActor* Actor = Part.Actor.Get();
+        if (!Actor) continue;
+        if (FMath::IsNearlyZero(Part.OpenYaw))
+        {
+            Actor->SetActorLocation(Part.Closed + Travel * Smooth, false, nullptr, ETeleportType::TeleportPhysics);
+            continue;
+        }
+        const FQuat Turn(FVector::UpVector, FMath::DegreesToRadians(Part.OpenYaw * Smooth));
+        Actor->SetActorLocationAndRotation(Part.Hinge + Turn.RotateVector(Part.Closed - Part.Hinge),
+            Turn * Part.ClosedRotation, false, nullptr, ETeleportType::TeleportPhysics);
+    }
 }
 void AGlistCellDoorControl::UpdateIndicators()
 {

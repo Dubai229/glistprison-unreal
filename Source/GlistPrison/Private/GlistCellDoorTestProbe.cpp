@@ -26,13 +26,44 @@ void AGlistCellDoorTestProbe::AimAtPanel()
 void AGlistCellDoorTestProbe::NextPhase() { ++Phase; PhaseTime=0; }
 bool AGlistCellDoorTestProbe::CheckPositions(float Progress) const
 {
-    for(const auto& Part:Parts) if(!Part.Key.IsValid()||!Part.Key->GetActorLocation().Equals(Part.Value+Control->Travel*Progress,.1)) return false;
+    for (const auto& Part : Parts)
+    {
+        const AActor* Actor = Part.Key.Get();
+        if (!Actor) return false;
+        const FTransform& Closed = Part.Value;
+        if (const FCellPassageSwing* Swing = Control->PassageSwings.Find(Actor))
+        {
+            const FVector Pivot = Closed.TransformPosition(Swing->LocalHinge);
+            const FQuat Turn(FVector::UpVector, FMath::DegreesToRadians(Swing->OpenYaw * Progress));
+            const FVector Expected = Pivot + Turn.RotateVector(Closed.GetLocation() - Pivot);
+            if (!Actor->GetActorLocation().Equals(Expected, .1)
+                || !Actor->GetActorQuat().Equals(Turn * Closed.GetRotation(), .001)) return false;
+
+            if (Progress >= 1.f)
+            {
+                const FVector Center = Closed.GetLocation();
+                const FVector Across = Closed.GetRotation().GetRightVector() * 45.;
+                FCollisionQueryParams Query(SCENE_QUERY_STAT(CellPassageClearance), false, Character);
+                Query.AddIgnoredActor(Blocker);
+                if (GetWorld()->SweepTestByProfile(Center - Across, Center + Across, FQuat::Identity,
+                    TEXT("Pawn"), FCollisionShape::MakeCapsule(32.f, 85.f), Query)) return false;
+            }
+        }
+        else if (!Actor->GetActorLocation().Equals(Closed.GetLocation() + Control->Travel * Progress, .1)) return false;
+    }
     return true;
 }
 void AGlistCellDoorTestProbe::SpawnBlocker()
 {
     FActorSpawnParameters Params; Params.SpawnCollisionHandlingOverride=ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-    Blocker=GetWorld()->SpawnActor<ACharacter>(ACharacter::StaticClass(),Control->GetFirstPassageBounds().GetCenter(),FRotator::ZeroRotator,Params);
+    FVector Center = Control->GetFirstPassageBounds().GetCenter();
+    for (const auto& Part : Parts)
+        if (const FCellPassageSwing* Swing = Control->PassageSwings.Find(Part.Key.Get()))
+        {
+            Center = Part.Value.GetLocation() - FVector(0, FMath::Sign(Swing->OpenYaw) * 55., 0);
+            break;
+        }
+    Blocker=GetWorld()->SpawnActor<ACharacter>(ACharacter::StaticClass(),Center,FRotator::ZeroRotator,Params);
 }
 void AGlistCellDoorTestProbe::Finish(bool Pass,const TCHAR* Reason)
 {
@@ -55,7 +86,7 @@ void AGlistCellDoorTestProbe::Tick(float Dt)
     if(bRelease) { PC->InputKey(FInputKeyParams(EKeys::E,IE_Released,0.0)); bRelease=false; }
     if(Phase==0)
     {
-        for(TActorIterator<AActor> It(GetWorld());It;++It) if(It->ActorHasTag(TEXT("CellRelease.Moving"))) Parts.Add({*It,It->GetActorLocation()});
+        for(TActorIterator<AActor> It(GetWorld());It;++It) if(It->ActorHasTag(TEXT("CellRelease.Moving"))) Parts.Add({*It,It->GetActorTransform()});
         if(Parts.IsEmpty()) { Finish(false,TEXT("no_doors")); return; }
         const FVector OldAnchor=Control->GetInteractionLocation();
         Control->Panel->GetRootComponent()->SetMobility(EComponentMobility::Movable);
@@ -117,7 +148,7 @@ void AGlistCellDoorTestProbe::RunNetworkTest(float Dt)
     if(bRelease) { PC->InputKey(FInputKeyParams(EKeys::E,IE_Released,0.0)); bRelease=false; }
     if(Phase==0)
     {
-        for(TActorIterator<AActor> It(GetWorld());It;++It) if(It->ActorHasTag(TEXT("CellRelease.Moving"))) Parts.Add({*It,It->GetActorLocation()});
+        for(TActorIterator<AActor> It(GetWorld());It;++It) if(It->ActorHasTag(TEXT("CellRelease.Moving"))) Parts.Add({*It,It->GetActorTransform()});
         AimAtPanel();
         if(!Control->CanInteract(Character)) { Finish(false,TEXT("network_panel_unreachable")); return; }
         PressE(); NextPhase(); return;

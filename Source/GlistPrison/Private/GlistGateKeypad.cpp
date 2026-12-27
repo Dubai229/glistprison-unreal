@@ -7,6 +7,7 @@
 #include "GlistCodeGate.h"
 #include "GlistPullUpBar.h"
 #include "GlistBenchPress.h"
+#include "GlistDigSite.h"
 #include "GlistMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "Engine/GameViewportClient.h"
@@ -187,7 +188,13 @@ void AGlistCharacter::ClientGateCodeResult_Implementation(AGlistCodeGate* Gate,b
   // The widget owns its exit animation, including on a slow rendering frame.
  }
 }
-void AGlistCharacter::EndPlay(const EEndPlayReason::Type Reason){ClosePauseMenu();CloseGateKeypad();Super::EndPlay(Reason);}
+void AGlistCharacter::EndPlay(const EEndPlayReason::Type Reason)
+{
+    if (HasAuthority() && Reason == EEndPlayReason::Destroyed && IsValid(DigTool)) DigTool->Drop();
+    ClosePauseMenu();
+    CloseGateKeypad();
+    Super::EndPlay(Reason);
+}
 
 class SGlistInteractionHint : public SCompoundWidget
 {
@@ -209,6 +216,7 @@ public:
   auto* PC=WeakPC.Get();auto* User=PC?Cast<AGlistCharacter>(PC->GetPawn()):nullptr;
   FVector Anchor = FVector::ZeroVector;
   const TCHAR* Prompt = nullptr;
+  FString DigPrompt;
   const bool bCentered = User && User->IsSleeping() && !User->IsPauseMenuOpen();
   if (bCentered) Prompt = TEXT("E  —  Встать");
   if(User&&!User->IsGateKeypadOpen()&&!User->IsPauseMenuOpen()&&!User->GetPullUpBar())
@@ -228,6 +236,36 @@ public:
     Prompt=TEXT("E  —  Ввести код");
     break;
    }
+   const AActor* DigInteraction = Prompt ? nullptr : User->FindDigInteraction();
+   if (const auto* Tool = Cast<AGlistDigTool>(DigInteraction))
+    {
+     Anchor = Tool->GetActorLocation() + FVector(0,0,20);
+     Prompt = Tool->Kind == EGlistDigTool::Hammer ? TEXT("E  —  Молоток") : TEXT("E  —  Лопата");
+    }
+    else if (const auto* Site = Cast<AGlistDigSite>(DigInteraction))
+    {
+     const bool bClimb = Site->CanClimbOut(*User);
+     Anchor = bClimb ? Site->GetActorLocation() : Site->GetToiletLocation() + FVector(0,0,23);
+     Prompt = bClimb ? TEXT("E  —  Выбраться") :
+        (Site->State.bToiletMoved ? TEXT("E  —  Задвинуть") :
+        (Site->State.bActiveSite ? TEXT("E  —  Здесь подкоп") : TEXT("E  —  Отодвинуть")));
+    }
+   if (!Prompt)
+    if (const auto* Work = User->FindDigWork(Anchor))
+    {
+     const bool bSoil = Work->GetConcreteProgress() >= 1.f;
+     const auto* Held = User->GetDigTool();
+     const bool bRightTool = Held && Held->Kind == (bSoil ? EGlistDigTool::Shovel : EGlistDigTool::Hammer);
+     const int32 Percent = FMath::RoundToInt(100.f * (bSoil ? Work->GetDigProgress() : Work->GetConcreteProgress()));
+     DigPrompt = Work->State.bActiveSite
+        ? (bSoil && Work->bUseVoxelGround
+          ? FString(bRightTool ? TEXT("ЛКМ  —  Копать") : TEXT("Нужна лопата"))
+          : FString::Printf(TEXT("%s  %d%%"), bRightTool ? (bSoil ? TEXT("ЛКМ  —  Копать") : TEXT("ЛКМ  —  Ударить"))
+            : (bSoil ? TEXT("Нужна лопата") : TEXT("Нужен молоток")), Percent))
+        : TEXT("Здесь нет подкопа");
+     Anchor.Z += 12.;
+     Prompt = *DigPrompt;
+    }
    if (!Prompt)
     if (const auto* Bar = User->FindPullUpBar())
     {
@@ -241,7 +279,7 @@ public:
    }
   }
   bool Show=false;
-  FVector2D Screen;
+  FVector2D Screen = FVector2D::ZeroVector;
   if(Prompt&&(bCentered||PC->ProjectWorldLocationToScreen(Anchor,Screen,true)))
   {
    int32 X,Y;PC->GetViewportSize(X,Y);
