@@ -31,11 +31,16 @@ private:
     FVector PlantWorld[2]={FVector::ZeroVector,FVector::ZeroVector};
     FVector PlantOffsets[2]={FVector::ZeroVector,FVector::ZeroVector};
     bool bPlanted[2]={false,false};
-    bool bUsedPlant[2]={false,false};
     FTransform MeshToWorld = FTransform::Identity;
     FVector LastLocation = FVector::ZeroVector;
     float DeltaTime = 0.f;
     float GroundContactWeight = 1.f;
+    FVector TravelDirectionCS = FVector::ZeroVector;
+    float TravelSpeed = 0.f;
+    float StrideScale = 1.f;
+    float EvaluatedSpeedRatio = 1.f;
+    bool bMeasuredStride = false;
+    float PreviousContact[2] = {0.f,0.f};
     float DebugTime = 0.f;
     bool bDebugTest = false;
     bool bHaveInputPose = false, bGrounded = false, bIdle = false, bTurning = false;

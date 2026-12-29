@@ -12,6 +12,7 @@ void UGlistAnimInstance::NativeInitializeAnimation()
     bInitialized = false;
     bHadAir = false;
     LandingElapsed = 1.f;
+    PlaybackRate=ContactRateTarget=1.f;
     GroundContactWeight = 1.f;
     JumpLandTime = 0.f;
     AirTime=0.f;
@@ -96,17 +97,22 @@ void UGlistAnimInstance::NativeUpdateAnimation(float Dt)
     const auto* GlistMove=CastChecked<UGlistMovementComponent>(Move);
     const float RunBias = FMath::GetMappedRangeValueClamped(FVector2D(GlistMove->GetWalkSpeed(),GlistMove->GetSprintSpeed()),FVector2D(0,2.2f),Speed);
     LeanForward = FMath::FInterpTo(LeanForward,GroundAlpha*FMath::Clamp(LocalAcceleration.X/140.f+RunBias,-MaxLeanDegrees,MaxLeanDegrees),Dt,7.f);
-    LeanRight = FMath::FInterpTo(LeanRight,GroundAlpha*FMath::Clamp(LocalAcceleration.Y/160.f,-MaxLeanDegrees,MaxLeanDegrees),Dt,7.f);
+    const float YawRate=bInitialized && !bTeleported ? FMath::FindDeltaAngleDegrees(PreviousYaw,Character->GetActorRotation().Yaw)/Dt : 0.f;
+    const float TurnLean=FMath::Clamp(YawRate/90.f,-3.f,3.f)*FMath::SmoothStep(20.f,150.f,Speed);
+    LeanRight = FMath::FInterpTo(LeanRight,GroundAlpha*FMath::Clamp(LocalAcceleration.Y/160.f+TurnLean,-MaxLeanDegrees,MaxLeanDegrees),Dt,7.f);
     PelvisRotation = FRotator(-LeanRight,OrientationYaw,-LeanForward);
     SpineRotation = FRotator(0,-OrientationYaw*.35f+AimYaw*.18f,AimPitch*.08f);
     Spine1Rotation = FRotator(0,-OrientationYaw*.35f+AimYaw*.18f,AimPitch*.12f);
     Spine2Rotation = FRotator(0,-OrientationYaw*.30f+AimYaw*.19f,AimPitch*.15f);
     NeckRotation = FRotator(0,AimYaw*.15f,AimPitch*.20f);
     HeadRotation = FRotator(0,AimYaw*.30f,AimPitch*.45f);
-    // Gait samples are calibrated to cm/s by the authoring builder. Idle blending already shortens the stride.
-    PlaybackRate=1.f;
+    // Use measured stance velocity for the remaining scale/cadence mismatch. The multiplier
+    // does not change the capsule or root motion and is evaluated independently on each peer.
+    if(bTeleported || !bGround || Speed<15.f) PlaybackRate=ContactRateTarget=1.f;
+    else PlaybackRate=FMath::FInterpTo(PlaybackRate,FMath::Clamp(ContactRateTarget,.65f,1.65f),Dt,3.f);
     if (bTeleported) { for (FFootState& Foot : Feet) Foot = FFootState(); PelvisOffset = 0.f; }
 
+    PreviousYaw = Character->GetActorRotation().Yaw;
     PreviousVelocity = Velocity;
     PreviousLocation = Location;
     bInitialized = true;

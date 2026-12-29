@@ -17,6 +17,9 @@ public:
     float GetWalkSpeed() const { return WalkSpeed*1.15f*TravelSpeedScale; }
     float GetSprintSpeed() const { return SprintSpeed*1.2f*TravelSpeedScale; }
     float GetCrouchSpeed() const { return MaxWalkSpeedCrouched*TravelSpeedScale; }
+    UFUNCTION(BlueprintPure, Category="Glist|Movement")
+    float GetRunSpeed() const { return FMath::Lerp(GetWalkSpeed(), GetSprintSpeed(), .55f); }
+    void SetNavigationRunning(bool bRunning) { bNavigationRunning = bRunning; }
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Glist|Movement",meta=(ClampMin="100")) float WalkAcceleration=700.f;
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Glist|Movement",meta=(ClampMin="100")) float SprintAcceleration=1000.f;
     void SettleInitialFloor();
@@ -28,4 +31,6 @@ public:
     virtual void PhysicsRotation(float Dt) override;
     virtual void UpdateFromCompressedFlags(uint8 Flags) override;
     virtual FNetworkPredictionData_Client* GetPredictionData_Client() const override;
+private:
+    bool bNavigationRunning = false;
 };

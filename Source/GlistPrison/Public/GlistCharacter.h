@@ -21,6 +21,7 @@ class UTexture2D;
 class UStaticMesh;
 class UStaticMeshComponent;
 class UAnimSequence;
+class UGlistEyeLookComponent;
 class AStaticMeshActor;
 
 UCLASS(Blueprintable)
@@ -41,6 +42,7 @@ public:
     virtual void SetupPlayerInputComponent(UInputComponent* Input) override;
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UCameraComponent> FirstPersonCamera;
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Glist|Eyes") TObjectPtr<UGlistEyeLookComponent> EyeLook;
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UCameraComponent> ThirdPersonCamera;
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<USpringArmComponent> ThirdPersonBoom;
     UPROPERTY(BlueprintReadOnly, Replicated) FRotator ReplicatedLookRotation;
@@ -54,7 +56,7 @@ public:
     UPROPERTY(EditDefaultsOnly, Category="Glist|Characters") TObjectPtr<USkeletalMesh> DoraMesh;
     UPROPERTY(EditDefaultsOnly, Category="Glist|Characters") TObjectPtr<UBlendSpace1D> DoraLocomotion;
     UPROPERTY(EditDefaultsOnly, Category="Glist|Characters") TSoftObjectPtr<UBlendSpace1D> DoraLocomotionAsset;
-    UPROPERTY(BlueprintReadOnly, ReplicatedUsing=OnRep_CharacterVariant, Category="Glist|Characters") uint8 CharacterVariant=0;
+    UPROPERTY(EditInstanceOnly, BlueprintReadOnly, ReplicatedUsing=OnRep_CharacterVariant, Category="Glist|Characters", meta=(ClampMin="0", ClampMax="1")) uint8 CharacterVariant=0;
     UFUNCTION(BlueprintCallable) void SelectCharacter(uint8 Variant);
     UFUNCTION(Server,Reliable) void ServerSelectCharacter(uint8 Variant);
     UFUNCTION(BlueprintCallable) void ToggleView();
@@ -151,6 +153,9 @@ protected:
     bool bAppearanceReady=false;
     void CreateFirstPersonInteractionHand();
     void RefreshFirstPersonInteractionHand();
+    void RefreshEyeLookAppearance();
+    UPROPERTY(EditDefaultsOnly, Category="Glist|Eyes") TSoftObjectPtr<UMaterialInterface> InmateEyeMaterial;
+    UPROPERTY(EditDefaultsOnly, Category="Glist|Eyes") TSoftObjectPtr<UMaterialInterface> MischiefEyeMaterial;
     void UpdateInteractionGesture(float DeltaSeconds);
     void PlayInteractionGesture(const FVector& Target);
     UFUNCTION(NetMulticast, Unreliable) void MulticastInteractionGesture(FVector_NetQuantize Target);

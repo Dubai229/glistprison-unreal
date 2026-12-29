@@ -44,11 +44,11 @@ public:
 UGlistMovementComponent::UGlistMovementComponent()
 {
     MaxAcceleration = WalkAcceleration;
-    GroundFriction = 4.f;
+    GroundFriction = 5.f;
     BrakingFriction = 3.5f;
     BrakingFrictionFactor = 1.f;
     bUseSeparateBrakingFriction = true;
-    BrakingDecelerationWalking = 650.f;
+    BrakingDecelerationWalking = 800.f;
     BrakingSubStepTime = 1.f/60.f;
     MaxWalkSpeed = GetWalkSpeed();
     MaxWalkSpeedCrouched = 45.f;
@@ -67,12 +67,17 @@ float UGlistMovementComponent::GetMaxSpeed() const
 {
     if (IsCrouching()) return GetCrouchSpeed();
     if (MovementMode != MOVE_Walking && MovementMode != MOVE_Falling) return Super::GetMaxSpeed();
+    if (bNavigationRunning) return GetRunSpeed();
     const FVector Intent = Acceleration.IsNearlyZero() ? Velocity : Acceleration;
     const bool bBackward = CharacterOwner && FVector::DotProduct(Intent.GetSafeNormal2D(), CharacterOwner->GetActorForwardVector()) < -.5f;
     const auto* Glist=Cast<AGlistCharacter>(CharacterOwner);
     return bSprintRequested && !bBackward && (!Glist||Glist->CanSprint()) ? GetSprintSpeed() : GetWalkSpeed();
 }
-float UGlistMovementComponent::GetMaxAcceleration() const { return IsCrouching()?400.f:bSprintRequested ? SprintAcceleration : WalkAcceleration; }
+float UGlistMovementComponent::GetMaxAcceleration() const
+{
+    if (IsCrouching()) return 400.f;
+    return bNavigationRunning || (bSprintRequested && GetMaxSpeed()>GetWalkSpeed()+1.f) ? SprintAcceleration : WalkAcceleration;
+}
 void UGlistMovementComponent::SettleInitialFloor()
 {
     if(!CharacterOwner||!CharacterOwner->HasAuthority()||!UpdatedComponent||Velocity.Z>1.f)return;

@@ -4,6 +4,7 @@
 #include "GlistLocomotionBuilder.generated.h"
 class USkeletalMesh;
 class UAnimSequence;
+class ANavMeshBoundsVolume;
 
 /** Editor-only authoring: builds real cooked assets, never changes an open world. */
 UCLASS()
@@ -29,4 +30,10 @@ public:
     static FString AllowCrouchTransitionJumps(const FString& AnimBlueprintPath);
     UFUNCTION(BlueprintCallable, Category="Glist|Editor")
     static FString UpdateLandingRecovery(const FString& AnimBlueprintPath, const FString& GaitPath, const FString& CrouchPath, float WalkSpeed, float SprintSpeed, float CrouchSpeed);
+    UFUNCTION(BlueprintCallable, Category="Glist|Editor")
+    static FString CalibrateContactGait(const FString& BlendSpacePath, float MeshWorldScale, bool bApply=false, float RunSpeed=0.f);
+    UFUNCTION(BlueprintCallable, Category="Glist|Editor")
+    static bool BuildValidationNavigation(ANavMeshBoundsVolume* Volume);
+    UFUNCTION(BlueprintPure, Category="Glist|Editor")
+    static float GetMeshHeight(USkeletalMesh* Mesh);
 };

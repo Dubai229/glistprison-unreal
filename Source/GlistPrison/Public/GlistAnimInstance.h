@@ -15,6 +15,8 @@ public:
     UPROPERTY(BlueprintReadOnly, Category="Glist|Locomotion") float ForwardSpeed = 0.f;
     UPROPERTY(BlueprintReadOnly, Category="Glist|Locomotion") float RightSpeed = 0.f;
     UPROPERTY(BlueprintReadOnly, Category="Glist|Locomotion") float PlaybackRate = 1.f;
+    // Written on the game thread by the contact node's PreUpdate from its previous evaluation.
+    float ContactRateTarget = 1.f;
     UPROPERTY(BlueprintReadOnly, Category="Glist|State") bool bGround = true;
     UPROPERTY(BlueprintReadOnly, Category="Glist|State") bool bCrouched=false;
     UPROPERTY(BlueprintReadOnly, Category="Glist|State") bool bRising = false;
@@ -74,4 +76,5 @@ private:
     bool bHasGrounded=false,bFromJump=false;
     float LeanForward = 0.f, LeanRight = 0.f, AimYaw = 0.f, AimPitch = 0.f, OrientationYaw = 0.f;
     float PelvisOffset = 0.f;
+    float PreviousYaw = 0.f;
 };

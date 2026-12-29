@@ -42,6 +42,12 @@
 #include "GameFramework/GameModeBase.h"
 #include "Misc/PackageName.h"
 #include "UObject/SavePackage.h"
+#include "NavigationSystem.h"
+#include "NavigationData.h"
+#include "NavMesh/NavMeshBoundsVolume.h"
+#include "Builders/CubeBuilder.h"
+#include "Components/BrushComponent.h"
+#include "Model.h"
 #include "HAL/FileManager.h"
 #include "TwoBoneIK.h"
 
@@ -863,4 +869,98 @@ FString UGlistLocomotionBuilder::UpdateLandingRecovery(const FString& AnimBluepr
     }
     Save(BP);
     return TEXT("SUCCESS: grounded crossfade updated; gait and crouch samples follow capsule speeds");
+}
+
+FString UGlistLocomotionBuilder::CalibrateContactGait(const FString& BlendSpacePath, float MeshWorldScale, bool bApply, float RunSpeed)
+{
+    auto* Blend=LoadObject<UBlendSpace>(nullptr,*BlendSpacePath);
+    if (!Blend || !FMath::IsFinite(MeshWorldScale) || MeshWorldScale<=0.f) return TEXT("ERROR: invalid blend or scale");
+    TArray<float> NewRates;
+    UAnimSequence* ForwardRun = nullptr;
+    float RunRate = 1.f;
+    bool bHasRunSample = false;
+    for (int32 I=0;I<Blend->GetNumberOfBlendSamples();++I)
+    {
+        const auto& Sample=Blend->GetBlendSample(I);
+        UAnimSequence* Anim=Sample.Animation;
+        if (!Anim || Anim->GetSkeleton()!=Blend->GetSkeleton() || Anim->bEnableRootMotion) return TEXT("ERROR: incompatible skeleton or root motion");
+        const float Speed=Sample.SampleValue.Size2D();
+        bHasRunSample |= RunSpeed > 0.f && Sample.SampleValue.Equals(FVector(RunSpeed, 0, 0), .1f);
+        float Rate=1.f;
+        if (Speed>1.f)
+        {
+            const float NativeSpeed=GaitSpeed(Anim)*MeshWorldScale*FMath::Abs(Anim->RateScale);
+            Rate=FMath::Clamp(Speed/FMath::Max(1.f,NativeSpeed),.35f,2.4f);
+            if (RunSpeed > 0.f && Sample.SampleValue.X > RunSpeed
+                && FMath::IsNearlyZero(Sample.SampleValue.Y, .1f))
+            {
+                ForwardRun = Anim;
+                RunRate = FMath::Clamp(RunSpeed / FMath::Max(1.f, NativeSpeed), .35f, 2.4f);
+            }
+            UE_LOG(LogTemp,Display,TEXT("GLIST_CONTACT_CALIBRATION %s %s speed=%.2f measured=%.2f oldRate=%.3f newRate=%.3f scale=%.3f"),*Blend->GetName(),*Anim->GetName(),Speed,NativeSpeed,Sample.RateScale,Rate,MeshWorldScale);
+        }
+        NewRates.Add(Rate);
+    }
+    if (RunSpeed > 0.f && !ForwardRun) return TEXT("ERROR: missing forward sprint sample");
+    if (bApply)
+    {
+        Blend->Modify();
+        for (int32 I=0;I<NewRates.Num();++I) const_cast<FBlendSample&>(Blend->GetBlendSample(I)).RateScale=NewRates[I];
+        if (ForwardRun && !bHasRunSample)
+        {
+            const int32 Index = Blend->AddSample(ForwardRun, FVector(RunSpeed, 0, 0));
+            if (Index == INDEX_NONE) return TEXT("ERROR: could not add the forward run sample");
+            const_cast<FBlendSample&>(Blend->GetBlendSample(Index)).RateScale = RunRate;
+        }
+        for (int32 Axis=0;Axis<2;++Axis) Blend->InterpolationParam[Axis].InterpolationTime=.035f;
+        Blend->TargetWeightInterpolationSpeedPerSec=24.f;
+        Blend->ValidateSampleData();
+        for (int32 I=0;I<Blend->GetNumberOfBlendSamples();++I)
+            if (!Blend->GetBlendSample(I).bIsValid) return TEXT("ERROR: invalid blend sample");
+        Blend->ResampleData(); Blend->PostEditChange(); Save(Blend);
+    }
+    return FString::Printf(TEXT("SUCCESS: %d samples %s"),Blend->GetNumberOfBlendSamples(),bApply?TEXT("calibrated"):TEXT("audited"));
+}
+
+bool UGlistLocomotionBuilder::BuildValidationNavigation(ANavMeshBoundsVolume* Volume)
+{
+    UWorld* World = Volume ? Volume->GetWorld() : nullptr;
+    if (!IsRunningCommandlet() || !World ||
+        World->GetOutermost()->GetName() != TEXT("/Game/Tests/LocomotionV3Validation")) return false;
+    auto* Navigation = FNavigationSystem::GetCurrent<UNavigationSystemV1>(World);
+    if (!Navigation) return false;
+    if (!Volume->Brush || Volume->GetComponentsBoundingBox(true).GetExtent().IsNearlyZero())
+    {
+        Volume->Brush = NewObject<UModel>(Volume, NAME_None, RF_Transactional);
+        Volume->GetBrushComponent()->Brush = Volume->Brush;
+        auto* Box = NewObject<UCubeBuilder>(Volume, NAME_None, RF_Transactional);
+        Box->X = 100.f;
+        Box->Y = 100.f;
+        Box->Z = 100.f;
+        Volume->BrushBuilder = Box;
+        if (!Box->Build(World, Volume)) return false;
+        Volume->GetBrushComponent()->BuildSimpleBrushCollision();
+        Volume->GetBrushComponent()->UpdateBounds();
+    }
+    FlushAsyncLoading();
+    Navigation->RemoveNavigationBuildLock(ENavigationBuildLock::AsyncLoadLock,
+        UNavigationSystemV1::ELockRemovalRebuildAction::NoRebuild);
+    Navigation->OnNavigationBoundsUpdated(Volume);
+    Navigation->Tick(0.f);
+    Navigation->Build();
+    auto* Data = Navigation->GetDefaultNavDataInstance(FNavigationSystem::DontCreate);
+    if (!Data) return false;
+    Data->EnsureBuildCompletion();
+    FNavLocation Ramp;
+    FNavLocation Floor;
+    const bool bRamp = Navigation->ProjectPointToNavigation(FVector(2325, 0, 110), Ramp, FVector(55, 55, 150), Data);
+    const bool bFloor = Navigation->ProjectPointToNavigation(FVector(150, 0, 0), Floor, FVector(55, 55, 150), Data);
+    UE_LOG(LogTemp, Display, TEXT("GLIST_NPC_NAV bounds=%s ramp=%d %s floor=%d %s"),
+        *Volume->GetComponentsBoundingBox(true).ToString(), bRamp, *Ramp.Location.ToString(), bFloor, *Floor.Location.ToString());
+    return bRamp && bFloor && Ramp.Location.Z > Floor.Location.Z + 50.;
+}
+
+float UGlistLocomotionBuilder::GetMeshHeight(USkeletalMesh* Mesh)
+{
+    return Mesh ? Mesh->GetBounds().BoxExtent.Z*2.f : 0.f;
 }

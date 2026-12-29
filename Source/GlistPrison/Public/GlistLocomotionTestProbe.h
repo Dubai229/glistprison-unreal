@@ -26,4 +26,7 @@ private:
     bool bSawBackFlight=false,bSawRepeatJump=false;
     float PreviousLandingClipTime = 0.f;
     bool bSawRecoveryBlend = false;
+    FVector PreviousFootWorld[2]={FVector::ZeroVector,FVector::ZeroVector};
+    bool bPreviousPlant[2]={false,false};
+    float PlantedTravel=0.f, PlantedSeconds=0.f, MaxPlantStep=0.f;
 };

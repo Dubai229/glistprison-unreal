@@ -7,6 +7,7 @@
 #include "GlistCrouchTestProbe.h"
 #include "GlistCellDoorControl.h"
 #include "GlistDigSite.h"
+#include "GlistEyeLookComponent.h"
 #include "DayNightCycleManager.h"
 #include "GlistRoomDoor.h"
 #include "GlistCodeGate.h"
@@ -64,6 +65,9 @@ AGlistCharacter::AGlistCharacter(const FObjectInitializer& Init)
     FirstPersonCamera->bUsePawnControlRotation = true;
     FirstPersonCamera->FieldOfView = 90.f;
     CreateFirstPersonInteractionHand();
+    EyeLook = CreateDefaultSubobject<UGlistEyeLookComponent>(TEXT("EyeLook"));
+    InmateEyeMaterial = FSoftObjectPath(TEXT("/Game/Prison/Characters/EyeLook/MI_InmateEyes.MI_InmateEyes"));
+    MischiefEyeMaterial = FSoftObjectPath(TEXT("/Game/Prison/Characters/EyeLook/MI_MischiefEyes.MI_MischiefEyes"));
     SleepAnimationAssets = {
         TSoftObjectPtr<UAnimSequence>(FSoftObjectPath(TEXT("/Game/Prison/Characters/FirstPersonInteractions/Inmate/InmateSleep.InmateSleep"))),
         TSoftObjectPtr<UAnimSequence>(FSoftObjectPath(TEXT("/Game/Prison/Characters/FirstPersonInteractions/Mischief/InmateSleep.InmateSleep")))
@@ -128,6 +132,7 @@ void AGlistCharacter::BeginPlay()
     bAppearanceReady=true;
     if(CharacterVariant!=0)OnRep_CharacterVariant();
     RefreshFirstPersonInteractionHand();
+    if (CharacterVariant == 0) RefreshEyeLookAppearance();
     ApplyLocalGameplaySettings();
     GetMesh()->TickAnimation(1.f/60.f,false);GetMesh()->RefreshBoneTransforms();
 #if !UE_BUILD_SHIPPING
@@ -172,7 +177,7 @@ void AGlistCharacter::PawnClientRestart()
 }
 void AGlistCharacter::ApplyLocalGameplaySettings()
 {
-    if(!IsLocallyControlled())return;
+    if(!IsLocallyControlled() || !IsPlayerControlled())return;
     const auto* Settings=UGlistGameplaySettings::Get();
     FirstPersonCamera->SetFieldOfView(Settings->FieldOfView);
     ThirdPersonCamera->SetFieldOfView(Settings->FieldOfView);
@@ -244,6 +249,13 @@ void AGlistCharacter::OnRep_CharacterVariant()
     }
     BodyMesh->SetOwnerNoSee(bFirstPerson);
     RefreshFirstPersonInteractionHand();
+    RefreshEyeLookAppearance();
+}
+void AGlistCharacter::RefreshEyeLookAppearance()
+{
+    if (GetNetMode() == NM_DedicatedServer) return;
+    auto& Material = CharacterVariant == 1 ? MischiefEyeMaterial : InmateEyeMaterial;
+    EyeLook->BindEyeMaterial(GetMesh(), Material.LoadSynchronous());
 }
 void AGlistCharacter::MoveForward(float Value)
 {
@@ -466,7 +478,7 @@ void AGlistCharacter::UpdateFootsteps(float Dt)
     bWaterStanding=Standing;
     // Measure real travel: pushing a wall, standing still and falling make no steps.
     // Ignore teleports/network corrections instead of emitting a burst of footsteps.
-    if(!Move->IsMovingOnGround()||Speed<25.f||Distance<.01f||Distance>FMath::Max(100.f,Speed*Dt*3.f+30.f))
+    if(!Move->IsMovingOnGround()||Speed<15.f||PullUpBar||IsSleeping()||Distance>FMath::Max(100.f,Speed*Dt*3.f+30.f))
     {
         FootstepDistance=0;bFootstepMoving=false;bFootContact[0]=bFootContact[1]=true;return;
     }
@@ -504,7 +516,7 @@ void AGlistCharacter::UpdateFootsteps(float Dt)
     const float Volume=FootstepVolume*(Running?1.12f:1.f)*FMath::FRandRange(.92f,1.f);
     const float Pitch=FMath::FRandRange(.975f,1.025f);
     if(IsLocallyControlled())UGameplayStatics::PlaySound2D(this,Sounds[Index],Volume,Pitch);
-    else UGameplayStatics::PlaySoundAtLocation(this,Sounds[Index],Position-FVector(0,0,85),Volume,Pitch,0.f,FootstepAttenuation);
+    else UGameplayStatics::PlaySoundAtLocation(this,Sounds[Index],GetMesh()->GetSocketLocation(ContactFoot==0?TEXT("mixamorig_LeftFoot"):TEXT("mixamorig_RightFoot")),Volume,Pitch,0.f,FootstepAttenuation);
     if(FParse::Param(FCommandLine::Get(),TEXT("GlistFootstepTest")))
         UE_LOG(LogTemp,Display,TEXT("GLIST_FOOTSTEP mode=%s time=%.3f speed=%.1f variant=%d"),Running?TEXT("run"):TEXT("walk"),GetWorld()->GetTimeSeconds(),Speed,Index);
 }

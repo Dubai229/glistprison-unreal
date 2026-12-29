@@ -5,6 +5,6 @@ public class GlistPrisonEditor : ModuleRules
     {
         PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
         PublicDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine", "GlistPrison", "Landscape", "PCG" });
-        PrivateDependencyModuleNames.AddRange(new[] { "UnrealEd", "LevelEditor", "Slate", "SlateCore", "InputCore", "AnimGraph", "BlueprintGraph", "KismetCompiler", "AnimationBlueprintLibrary", "AnimationCore", "AnimGraphRuntime", "AssetRegistry", "GeometryCollectionEngine" });
+        PrivateDependencyModuleNames.AddRange(new[] { "UnrealEd", "LevelEditor", "Slate", "SlateCore", "InputCore", "AnimGraph", "BlueprintGraph", "KismetCompiler", "AnimationBlueprintLibrary", "AnimationCore", "AnimGraphRuntime", "AssetRegistry", "GeometryCollectionEngine", "NavigationSystem" });
     }
 }

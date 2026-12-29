@@ -36,7 +36,8 @@ void AGlistLocomotionTestProbe::Tick(float Dt)
         if (GetNetMode()!=NM_Standalone)
         {
             int32 Players=0;
-            for (TActorIterator<AGlistCharacter> It(GetWorld());It;++It) ++Players;
+            for (TActorIterator<AGlistCharacter> It(GetWorld());It;++It)
+                if (It->GetPlayerState()) ++Players;
             int32 ExpectedPlayers=2;
             FParse::Value(FCommandLine::Get(),TEXT("GlistExpectedPlayers="),ExpectedPlayers);
             if (Players<ExpectedPlayers) return;
@@ -68,6 +69,7 @@ void AGlistLocomotionTestProbe::Tick(float Dt)
         UE_LOG(LogTemp,Display,TEXT("GLIST_VERIFY_SUMMARY result=%s net=%d walk=%.2f diagonal=%.2f run=%.2f lean=%.2f IK=%.2f aim=%.2f ramp=%.2f rise=%d fall=%d land=%d turn=%d remote=%d recoveryBlend=%d"),bPass && bSawRecoveryBlend ? TEXT("PASS") : TEXT("FAIL"),int32(GetNetMode()),MaxWalk,MaxDiagonal,MaxRun,MaxLean,MaxIK,MaxAim,MaxRampTilt,bSawRise,bSawFall,bSawLand,bSawTurn,bRemoteMoving,bSawRecoveryBlend);
         C->RequestSprint(false); C->StopJumping();
         UE_LOG(LogTemp,Display,TEXT("GLIST_MOTION_DETAIL jumpHeight=%.2f maxJumpPoseStep=%.2f backFlight=%d repeat=%d"),MaxJumpHeight,MaxPoseStep,bSawBackFlight,bSawRepeatJump);
+        UE_LOG(LogTemp,Display,TEXT("GLIST_PLANT_DRIFT samplesSeconds=%.3f meanSpeed=%.2f maxStep=%.2f"),PlantedSeconds,PlantedTravel/FMath::Max(.001f,PlantedSeconds),MaxPlantStep);
         bFinished=true;
         if (!FParse::Param(FCommandLine::Get(),TEXT("GlistTestKeepAlive"))) FPlatformMisc::RequestExit(false);
         return;
@@ -118,6 +120,19 @@ void AGlistLocomotionTestProbe::Tick(float Dt)
     if (Phase==5) MaxRun=FMath::Max(MaxRun,Speed);
     if (auto* Anim=Cast<UGlistAnimInstance>(C->GetMesh()->GetAnimInstance()))
     {
+        const FName Feet[]={TEXT("mixamorig_LeftFoot"),TEXT("mixamorig_RightFoot")};
+        const FName Curves[]={TEXT("FootPlant_L"),TEXT("FootPlant_R")};
+        for(int32 I=0;I<2;++I)
+        {
+            const FVector Foot=C->GetMesh()->GetSocketLocation(Feet[I]);
+            const bool Plant=(Phase==1||Phase==3||Phase==5||Phase==7||Phase==8) && Anim->bGround && Speed>30.f && Anim->GetCurveValue(Curves[I])>.8f;
+            if(Plant && bPreviousPlant[I] && Dt<.05f && Dt>UE_SMALL_NUMBER)
+            {
+                const float Drift=FVector::Dist2D(Foot,PreviousFootWorld[I]);
+                PlantedTravel+=Drift;PlantedSeconds+=Dt;MaxPlantStep=FMath::Max(MaxPlantStep,Drift);
+            }
+            PreviousFootWorld[I]=Foot;bPreviousPlant[I]=Plant;
+        }
         if (Anim->bGround && Anim->JumpLandTime > PreviousLandingClipTime && Anim->GroundContactWeight < 1.f)
             bSawRecoveryBlend = true;
         PreviousLandingClipTime = Anim->JumpLandTime;
@@ -136,7 +151,7 @@ void AGlistLocomotionTestProbe::Tick(float Dt)
     }
     for (TActorIterator<AGlistCharacter> It(GetWorld());It;++It)
     {
-        if (*It==C || It->IsLocallyControlled()) continue;
+        if (*It==C || It->IsLocallyControlled() || !It->GetPlayerState()) continue;
         if (const auto* Remote=Cast<UGlistAnimInstance>(It->GetMesh()->GetAnimInstance()))
             bRemoteMoving|=It->GetVelocity().Size2D()>60 && Remote->Speed>40;
     }
