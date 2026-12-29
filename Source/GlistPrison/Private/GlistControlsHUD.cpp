@@ -230,7 +230,8 @@ public:
         AddRow(Rows,{TEXT("E")},TEXT("Взаимодействие"));
         AddRow(Rows,{TEXT("Q")},TEXT("Бросить"),false);
         AddRow(Rows,{TEXT("V")},TEXT("Сменить вид"));
-        AddRow(Rows,{TEXT("1"),TEXT("2")},TEXT("Персонаж / Девушка"));
+        AddRow(Rows,{TEXT("1"),TEXT("2"),TEXT("3")},TEXT("Сменить персонажа"));
+        AddRow(Rows,{TEXT("ЛКМ")},TEXT("Удар (№ 3)"));
         AddRow(Rows,{TEXT("Tab")},TEXT("Задания"),false);
         ChildSlot
         [SNew(SOverlay)

@@ -24,6 +24,8 @@ public:
     UFUNCTION(BlueprintCallable, Category="Glist|Editor")
     static FString AddInmateCrouch(const FString& AnimBlueprintPath,const TMap<FName,UAnimSequence*>& Clips,const FString& Destination,float CrouchSpeed=45.f);
     UFUNCTION(BlueprintCallable, Category="Glist|Editor")
+    static FString InstallInmate1101Actions(const FString& AnimBlueprintPath, const FString& CrouchBlendPath, const TMap<FName,UAnimSequence*>& CrouchClips);
+    UFUNCTION(BlueprintCallable, Category="Glist|Editor")
     static FString UpdateMischiefOwnMotions(const FString& AnimBlueprintPath,const TMap<FName,UAnimSequence*>& Clips,const FString& Destination);
     UFUNCTION(BlueprintCallable, Category="Glist|Editor")
     static FString AllowCrouchTransitionJumps(const FString& AnimBlueprintPath);

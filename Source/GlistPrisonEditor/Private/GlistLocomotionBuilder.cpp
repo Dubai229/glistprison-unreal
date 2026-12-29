@@ -17,6 +17,7 @@
 #include "AnimationBlueprintLibrary.h"
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "AnimGraphNode_Root.h"
+#include "AnimGraphNode_Slot.h"
 #include "AnimGraphNode_StateMachine.h"
 #include "AnimGraphNode_StateResult.h"
 #include "AnimGraphNode_TransitionResult.h"
@@ -196,6 +197,42 @@ UAnimSequence* Clip(UAnimSequence* Source,const FString& Path,bool bTurn=false,b
     Result->PostEditChange(); Save(Result);
     return Result;
 }
+UAnimSequence* PrepareCrouchLoop(UAnimSequence* Source, FName Name, const FString& Path, float Sole)
+{
+    const auto* Model=Source->GetDataModel();const int32 Count=Model->GetNumberOfKeys();const auto Rate=Model->GetFrameRate();
+    int32 First=Name==TEXT("CrouchIdle")?60:10,Last=Count-1;First=FMath::Min(First,Count-2);
+    if(Name!=TEXT("CrouchIdle"))
+    {
+        // Choose a matching full stride after the generated clip's entry motion, not its standing lead-in.
+        const FName Bones[]={TEXT("mixamorig_LeftUpLeg"),TEXT("mixamorig_RightUpLeg"),TEXT("mixamorig_LeftLeg"),TEXT("mixamorig_RightLeg"),TEXT("mixamorig_LeftFoot"),TEXT("mixamorig_RightFoot")};
+        double Best=DBL_MAX;
+        for(int32 I=10;I<Count-24;++I)for(int32 J=I+24;J<Count;++J)
+        {
+            double Cost=0;
+            for(FName Bone:Bones){auto A=Model->GetBoneTrackTransform(Bone,FFrameNumber(I));auto B=Model->GetBoneTrackTransform(Bone,FFrameNumber(J));Cost+=FMath::Square(A.GetRotation().AngularDistance(B.GetRotation()));}
+            const FName Root=Source->GetSkeleton()->GetReferenceSkeleton().GetBoneName(0);
+            Cost+=FMath::Square((Model->GetBoneTrackTransform(Root,FFrameNumber(I)).GetLocation().Z-Model->GetBoneTrackTransform(Root,FFrameNumber(J)).GetLocation().Z)/10.);
+            if(Cost<Best){Best=Cost;First=I;Last=J;}
+        }
+    }
+    auto* Result=Clip(Source,Path,true,false,Rate.AsSeconds(FFrameTime(First)),Rate.AsSeconds(FFrameTime(Last)));
+    auto& Controller=Result->GetController();Controller.OpenBracket(NSLOCTEXT("Glist","CrouchLoop","Prepare grounded crouch loop"));
+    const auto* Data=Result->GetDataModel();const auto& Ref=Result->GetSkeleton()->GetReferenceSkeleton();const int32 Keys=Data->GetNumberOfKeys();
+    for(int32 Bone=0;Bone<Ref.GetNum();++Bone)
+    {
+        const FName BoneName=Ref.GetBoneName(Bone);if(!Data->IsValidBoneTrackName(BoneName))continue;
+        TArray<FTransform> Full;Data->GetBoneTrackTransforms(BoneName,Full);TArray<FVector3f> P,S;TArray<FQuat4f> Q;
+        for(int32 I=0;I<Full.Num();++I){FTransform Key=Full[I];if(I>=Keys-4)Key.Blend(Full[I],Full[0],float(I-(Keys-4)+1)/4.f);P.Add(FVector3f(Key.GetLocation()));Q.Add(FQuat4f(Key.GetRotation()));S.Add(FVector3f(Key.GetScale3D()));}
+        Controller.SetBoneTrackKeys(BoneName,P,Q,S);
+    }
+    // Generated directional clips have different vertical drift. Ground the actual pose, preserving knee bends.
+    TArray<float> Height;for(int32 I=0;I<Keys;++I)Height.Add(FMath::Min(float(BoneCS(Result,TEXT("mixamorig_LeftFoot"),I).GetLocation().Z),float(BoneCS(Result,TEXT("mixamorig_RightFoot"),I).GetLocation().Z)));
+    const FName Root=Ref.GetBoneName(0);TArray<FTransform> Full;Data->GetBoneTrackTransforms(Root,Full);TArray<FVector3f> P,S;TArray<FQuat4f> Q;
+    for(int32 I=0;I<Full.Num();++I){FVector Location=Full[I].GetLocation();Location.Z+=Sole-Height[I];P.Add(FVector3f(Location));Q.Add(FQuat4f(Full[I].GetRotation()));S.Add(FVector3f(Full[I].GetScale3D()));}
+    Controller.SetBoneTrackKeys(Root,P,Q,S);Controller.CloseBracket();FootCurves(Result,false);Result->PostEditChange();Save(Result);
+    UE_LOG(LogTemp,Display,TEXT("GLIST_CROUCH_CLIP name=%s frames=%d..%d length=%.3f rate=1.0"),*Name.ToString(),First,Last,Result->GetPlayLength());return Result;
+}
+
 UAnimStateNode* State(UAnimationStateMachineGraph* Graph,const FString& Name)
 {
     auto* Result=Node<UAnimStateNode>(Graph);
@@ -541,38 +578,7 @@ FString UGlistLocomotionBuilder::AddInmateCrouch(const FString& AnimBlueprintPat
     auto* Defaults=CastChecked<UGlistAnimInstance>(BP->GeneratedClass->GetDefaultObject());const float Sole=Defaults->SoleHeight;
     auto Prepare=[&](FName Name)
     {
-        UAnimSequence* Source=Clips[Name];const auto* Model=Source->GetDataModel();const int32 Count=Model->GetNumberOfKeys();const auto Rate=Model->GetFrameRate();
-        int32 First=Name==TEXT("CrouchIdle")?60:10,Last=Count-1;First=FMath::Min(First,Count-2);
-        if(Name!=TEXT("CrouchIdle"))
-        {
-            // Choose a matching full stride after the generated clip's entry motion, not its standing lead-in.
-            const FName Bones[]={TEXT("mixamorig_LeftUpLeg"),TEXT("mixamorig_RightUpLeg"),TEXT("mixamorig_LeftLeg"),TEXT("mixamorig_RightLeg"),TEXT("mixamorig_LeftFoot"),TEXT("mixamorig_RightFoot")};
-            double Best=DBL_MAX;
-            for(int32 I=10;I<Count-24;++I)for(int32 J=I+24;J<Count;++J)
-            {
-                double Cost=0;
-                for(FName Bone:Bones){auto A=Model->GetBoneTrackTransform(Bone,FFrameNumber(I));auto B=Model->GetBoneTrackTransform(Bone,FFrameNumber(J));Cost+=FMath::Square(A.GetRotation().AngularDistance(B.GetRotation()));}
-                const FName Root=Source->GetSkeleton()->GetReferenceSkeleton().GetBoneName(0);
-                Cost+=FMath::Square((Model->GetBoneTrackTransform(Root,FFrameNumber(I)).GetLocation().Z-Model->GetBoneTrackTransform(Root,FFrameNumber(J)).GetLocation().Z)/10.);
-                if(Cost<Best){Best=Cost;First=I;Last=J;}
-            }
-        }
-        auto* Result=Clip(Source,Destination/(TEXT("A_")+Name.ToString()),true,false,Rate.AsSeconds(FFrameTime(First)),Rate.AsSeconds(FFrameTime(Last)));
-        auto& Controller=Result->GetController();Controller.OpenBracket(NSLOCTEXT("Glist","CrouchLoop","Prepare grounded crouch loop"));
-        const auto* Data=Result->GetDataModel();const auto& Ref=Result->GetSkeleton()->GetReferenceSkeleton();const int32 Keys=Data->GetNumberOfKeys();
-        for(int32 Bone=0;Bone<Ref.GetNum();++Bone)
-        {
-            const FName BoneName=Ref.GetBoneName(Bone);if(!Data->IsValidBoneTrackName(BoneName))continue;
-            TArray<FTransform> Full;Data->GetBoneTrackTransforms(BoneName,Full);TArray<FVector3f> P,S;TArray<FQuat4f> Q;
-            for(int32 I=0;I<Full.Num();++I){FTransform Key=Full[I];if(I>=Keys-4)Key.Blend(Full[I],Full[0],float(I-(Keys-4)+1)/4.f);P.Add(FVector3f(Key.GetLocation()));Q.Add(FQuat4f(Key.GetRotation()));S.Add(FVector3f(Key.GetScale3D()));}
-            Controller.SetBoneTrackKeys(BoneName,P,Q,S);
-        }
-        // Generated directional clips have different vertical drift. Ground the actual pose, preserving knee bends.
-        TArray<float> Height;for(int32 I=0;I<Keys;++I)Height.Add(FMath::Min(float(BoneCS(Result,TEXT("mixamorig_LeftFoot"),I).GetLocation().Z),float(BoneCS(Result,TEXT("mixamorig_RightFoot"),I).GetLocation().Z)));
-        const FName Root=Ref.GetBoneName(0);TArray<FTransform> Full;Data->GetBoneTrackTransforms(Root,Full);TArray<FVector3f> P,S;TArray<FQuat4f> Q;
-        for(int32 I=0;I<Full.Num();++I){FVector Location=Full[I].GetLocation();Location.Z+=Sole-Height[I];P.Add(FVector3f(Location));Q.Add(FQuat4f(Full[I].GetRotation()));S.Add(FVector3f(Full[I].GetScale3D()));}
-        Controller.SetBoneTrackKeys(Root,P,Q,S);Controller.CloseBracket();FootCurves(Result,false);Result->PostEditChange();Save(Result);
-        UE_LOG(LogTemp,Display,TEXT("GLIST_CROUCH_CLIP name=%s frames=%d..%d length=%.3f rate=1.0"),*Name.ToString(),First,Last,Result->GetPlayLength());return Result;
+        return PrepareCrouchLoop(Clips[Name], Name, Destination/(TEXT("A_")+Name.ToString()), Sole);
     };
     auto* Blend=NewAsset<UBlendSpace>(Destination/TEXT("BS_CrouchDirectional"));Blend->SetSkeleton(BP->TargetSkeleton);
     for(int32 I=0;I<2;++I){auto& P=const_cast<FBlendParameter&>(Blend->GetBlendParameter(I));P.Min=-CrouchSpeed;P.Max=CrouchSpeed;P.GridNum=8;P.DisplayName=I==0?TEXT("Forward cm/s"):TEXT("Right cm/s");Blend->InterpolationParam[I].InterpolationTime=.06f;}
@@ -587,6 +593,102 @@ FString UGlistLocomotionBuilder::AddInmateCrouch(const FString& AnimBlueprintPat
     FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(BP);FCompilerResultsLog Log;FKismetEditorUtilities::CompileBlueprint(BP,EBlueprintCompileOptions::None,&Log);
     if(Log.NumErrors)return FString::Printf(TEXT("ERROR: crouch graph compile errors=%d"),Log.NumErrors);
     Save(BP);return TEXT("SUCCESS: Ctrl crouch idle and four real directional clips, original playback speed");
+}
+
+FString UGlistLocomotionBuilder::InstallInmate1101Actions(const FString& AnimBlueprintPath, const FString& CrouchBlendPath, const TMap<FName,UAnimSequence*>& CrouchClips)
+{
+    auto* BP = LoadObject<UAnimBlueprint>(nullptr, *AnimBlueprintPath);
+    auto* Blend = LoadObject<UBlendSpace>(nullptr, *CrouchBlendPath);
+    if (!BP || !BP->GeneratedClass || !Blend || Blend->GetSkeleton() != BP->TargetSkeleton)
+        return TEXT("ERROR: missing Inmate 1101 animation graph or crouch blend space");
+
+    const auto* Defaults = Cast<UGlistAnimInstance>(BP->GeneratedClass->GetDefaultObject());
+    if (!Defaults) return TEXT("ERROR: incompatible animation instance");
+    const float SoleHeight = Defaults->SoleHeight;
+
+    struct FDirectionSample
+    {
+        FName Name;
+        FVector Direction;
+    };
+    const FDirectionSample Directions[] = {
+        {TEXT("CrouchForward"), FVector(1, 0, 0)}, {TEXT("CrouchBackward"), FVector(-1, 0, 0)},
+        {TEXT("CrouchLeft"), FVector(0, -1, 0)}, {TEXT("CrouchRight"), FVector(0, 1, 0)}
+    };
+    int32 SampleIndices[UE_ARRAY_COUNT(Directions)];
+    for (int32 DirectionIndex = 0; DirectionIndex < UE_ARRAY_COUNT(Directions); ++DirectionIndex)
+    {
+        const FDirectionSample& Direction = Directions[DirectionIndex];
+        UAnimSequence* const* Source = CrouchClips.Find(Direction.Name);
+        if (!Source || !*Source || (*Source)->GetSkeleton() != BP->TargetSkeleton)
+            return TEXT("ERROR: missing or incompatible clip ") + Direction.Name.ToString();
+
+        SampleIndices[DirectionIndex] = INDEX_NONE;
+        for (int32 SampleIndex = 0; SampleIndex < Blend->GetNumberOfBlendSamples(); ++SampleIndex)
+        {
+            const FVector Normal = Blend->GetBlendSample(SampleIndex).SampleValue.GetSafeNormal2D();
+            if (Normal.Equals(Direction.Direction))
+            {
+                SampleIndices[DirectionIndex] = SampleIndex;
+                break;
+            }
+        }
+        if (SampleIndices[DirectionIndex] == INDEX_NONE)
+            return TEXT("ERROR: missing crouch sample ") + Direction.Name.ToString();
+    }
+
+    TArray<UEdGraph*> Graphs;
+    BP->GetAllGraphs(Graphs);
+    UEdGraph* const* AnimGraph = Graphs.FindByPredicate([](const UEdGraph* Graph) { return Graph->GetFName() == TEXT("AnimGraph"); });
+    if (!AnimGraph) return TEXT("ERROR: missing AnimGraph");
+    UAnimGraphNode_Root* Root = nullptr;
+    UAnimGraphNode_Slot* Slot = nullptr;
+    for (UEdGraphNode* GraphNode : (*AnimGraph)->Nodes)
+    {
+        if (auto* RootNode = Cast<UAnimGraphNode_Root>(GraphNode)) Root = RootNode;
+        if (auto* SlotNode = Cast<UAnimGraphNode_Slot>(GraphNode); SlotNode && SlotNode->Node.SlotName == TEXT("DefaultSlot"))
+            Slot = SlotNode;
+    }
+    if (!Root) return TEXT("ERROR: missing animation output");
+
+    if (!Slot)
+    {
+        UEdGraphPin* RootInput = Pin(Root, TEXT("Result"), EGPD_Input);
+        if (RootInput->LinkedTo.Num() != 1) return TEXT("ERROR: animation output must have one input");
+        UEdGraphPin* OriginalPose = RootInput->LinkedTo[0];
+        BP->Modify();
+        Slot = Node<UAnimGraphNode_Slot>(*AnimGraph, [](UAnimGraphNode_Slot* NewSlot)
+        {
+            NewSlot->Node.SlotName = TEXT("DefaultSlot");
+            NewSlot->Node.bAlwaysUpdateSourcePose = true;
+        });
+        const UEdGraphSchema* Schema = (*AnimGraph)->GetSchema();
+        if (!Schema->TryCreateConnection(OriginalPose, Pin(Slot, TEXT("Source"), EGPD_Input)))
+            return TEXT("ERROR: could not connect locomotion to the strike slot");
+        Connect(Slot, TEXT("Pose"), Root, TEXT("Result"));
+        FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(BP);
+        FCompilerResultsLog Log;
+        FKismetEditorUtilities::CompileBlueprint(BP, EBlueprintCompileOptions::None, &Log);
+        if (Log.NumErrors) return TEXT("ERROR: strike slot compilation failed");
+        Save(BP);
+    }
+
+    Blend->Modify();
+    const FString Folder = FPackageName::GetLongPackagePath(CrouchBlendPath);
+    for (int32 I = 0; I < UE_ARRAY_COUNT(Directions); ++I)
+    {
+        const FName Name = Directions[I].Name;
+        const FString Path = Folder / (TEXT("A_Supplied") + Name.ToString());
+        UAnimSequence* Prepared = LoadObject<UAnimSequence>(nullptr, *Path, nullptr, LOAD_NoWarn | LOAD_Quiet);
+        if (!Prepared) Prepared = PrepareCrouchLoop(CrouchClips[Name], Name, Path, SoleHeight);
+        if (!Blend->ReplaceSampleAnimation(SampleIndices[I], Prepared))
+            return TEXT("ERROR: could not install crouch sample ") + Name.ToString();
+    }
+    Blend->ValidateSampleData();
+    Blend->ResampleData();
+    Blend->PostEditChange();
+    Save(Blend);
+    return TEXT("SUCCESS: installed strike slot and four supplied Inmate 1101 crouch directions");
 }
 
 FString UGlistLocomotionBuilder::UpdateMischiefOwnMotions(const FString& AnimBlueprintPath,const TMap<FName,UAnimSequence*>& Clips,const FString& Destination)

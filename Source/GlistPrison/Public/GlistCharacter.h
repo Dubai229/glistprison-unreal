@@ -18,6 +18,7 @@ class UTexture2D;
 class UStaticMesh;
 class UStaticMeshComponent;
 class UAnimSequence;
+class UAnimMontage;
 class AStaticMeshActor;
 
 UCLASS(Blueprintable)
@@ -57,6 +58,7 @@ public:
     UPROPERTY(EditDefaultsOnly, Category="Glist|Characters") TSoftObjectPtr<UBlendSpace1D> DoraLocomotionAsset;
     UPROPERTY(BlueprintReadOnly, ReplicatedUsing=OnRep_CharacterVariant, Category="Glist|Characters") uint8 CharacterVariant=0;
     UFUNCTION(BlueprintCallable) void SelectCharacter(uint8 Variant);
+    UFUNCTION(BlueprintCallable, Category="Glist|Characters") void Inmate1101StrikePressed();
     UFUNCTION(Server,Reliable) void ServerSelectCharacter(uint8 Variant);
     UFUNCTION(BlueprintCallable) void ToggleView();
     UFUNCTION(BlueprintCallable) void RequestSprint(bool bSprint);
@@ -133,7 +135,7 @@ protected:
     void RefreshFirstPersonBody();
     void CreateFirstPersonFeet();
     UPROPERTY() TObjectPtr<UStaticMeshComponent> FirstPersonFeet[2];
-    UPROPERTY() TObjectPtr<UStaticMesh> FootViewMeshes[4];
+    UPROPERTY() TObjectPtr<UStaticMesh> FootViewMeshes[6];
     TArray<FVector3f> FootViewVertices[2];
     void UpdateStamina(float Dt);
     UPROPERTY() TObjectPtr<USoundAttenuation> FootstepAttenuation;
@@ -145,23 +147,40 @@ protected:
     int32 PreviousWalkFootstep = INDEX_NONE, PreviousRunFootstep = INDEX_NONE;
     void SelectOriginalCharacter(){SelectCharacter(0);}
     void SelectDoraCharacter(){SelectCharacter(1);}
+    void SelectInmate1101(){SelectCharacter(2);}
+    bool HasCharacterAppearance(uint8 Variant) const;
     UFUNCTION() void OnRep_CharacterVariant();
     UPROPERTY(Transient) TObjectPtr<USkeletalMesh> OriginalCharacterMesh;
     UPROPERTY(Transient) TSubclassOf<UAnimInstance> OriginalCharacterAnimClass;
     UPROPERTY() TObjectPtr<USkeletalMesh> ReplacementFemaleMesh;
     UPROPERTY() TSoftClassPtr<UAnimInstance> ReplacementFemaleAnimClassAsset;
     UPROPERTY(Transient) TSubclassOf<UAnimInstance> ReplacementFemaleAnimClass;
+    UPROPERTY() TObjectPtr<USkeletalMesh> Inmate1101Mesh;
+    UPROPERTY() TSoftClassPtr<UAnimInstance> Inmate1101AnimClassAsset;
+    UPROPERTY(Transient) TSubclassOf<UAnimInstance> Inmate1101AnimClass;
+    UPROPERTY() TSoftObjectPtr<UAnimSequence> Inmate1101SingleStrike;
+    UPROPERTY() TSoftObjectPtr<UAnimSequence> Inmate1101DoubleStrike;
+    UPROPERTY(Transient) TObjectPtr<UAnimMontage> Inmate1101StrikeMontage;
+    FTimerHandle Inmate1101StrikeClickTimer;
+    bool CanPlayInmate1101Strike() const;
+    bool IsInmate1101StrikePlaying() const;
+    void FlushInmate1101SingleStrike();
+    UFUNCTION(Server, Reliable) void ServerPlayInmate1101Strike(bool bDouble);
+    UFUNCTION(NetMulticast, Reliable) void MulticastPlayInmate1101Strike(bool bDouble);
     UPROPERTY(Transient) TArray<TObjectPtr<UMaterialInterface>> OriginalCharacterMaterials;
     FTransform OriginalCharacterTransform;
     bool bAppearanceReady=false;
     void CreateFirstPersonInteractionHand();
     void RefreshFirstPersonInteractionHand();
     void UpdateInteractionGesture(float DeltaSeconds);
+    bool UpdateInmate1101StrikeView();
     void PlayInteractionGesture(const FVector& Target);
     UFUNCTION(NetMulticast, Unreliable) void MulticastInteractionGesture(FVector_NetQuantize Target);
     UPROPERTY() TObjectPtr<UStaticMeshComponent> FirstPersonInteractionHand;
+    UPROPERTY() TObjectPtr<UStaticMeshComponent> Inmate1101LeftStrikeArm;
     UPROPERTY() TObjectPtr<UStaticMesh> InmateInteractionHandMesh;
     UPROPERTY() TObjectPtr<UStaticMesh> MischiefInteractionHandMesh;
+    UPROPERTY() TObjectPtr<UStaticMesh> Inmate1101InteractionHandMesh;
     FVector InteractionTarget = FVector::ZeroVector;
     float InteractionGestureTime = 1.f;
     void LoadSleepAnimations();
@@ -182,7 +201,6 @@ protected:
     bool bWakeCameraCollision = true;
     bool bSleepPoseActive = false;
     bool bWakeFirstPerson = true;
-    float DoraMeshBaseZ=0.f;
     TSharedPtr<SWidget> PauseMenuWidget;
     UPROPERTY(EditDefaultsOnly, Category="Glist|Pause Menu Audio")
     TObjectPtr<USoundBase> PauseMenuMusic;

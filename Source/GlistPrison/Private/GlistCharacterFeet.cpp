@@ -16,8 +16,11 @@ void AGlistCharacter::CreateFirstPersonFeet()
         TEXT("/Game/Prison/Characters/FirstPersonFeetV2/Inmate_LeftFoot"),
         TEXT("/Game/Prison/Characters/FirstPersonFeetV2/Inmate_RightFoot"),
         TEXT("/Game/Prison/Characters/FirstPersonFeetV2/Mischief_LeftFoot"),
-        TEXT("/Game/Prison/Characters/FirstPersonFeetV2/Mischief_RightFoot")};
-    for(int32 I=0;I<4;++I)
+        TEXT("/Game/Prison/Characters/FirstPersonFeetV2/Mischief_RightFoot"),
+        TEXT("/Game/Prison/Characters/Inmate1101/FirstPerson/Inmate1101_LeftFoot/Inmate1101_LeftFoot"),
+        TEXT("/Game/Prison/Characters/Inmate1101/FirstPerson/Inmate1101_RightFoot/Inmate1101_RightFoot")};
+    static_assert(UE_ARRAY_COUNT(Paths) == UE_ARRAY_COUNT(FootViewMeshes));
+    for(int32 I=0;I<UE_ARRAY_COUNT(Paths);++I)
     {
         ConstructorHelpers::FObjectFinder<UStaticMesh> Asset(Paths[I]);FootViewMeshes[I]=Asset.Object;
     }
@@ -42,7 +45,9 @@ void AGlistCharacter::RefreshFirstPersonBody()
         VisibilityMesh=BodyMesh->GetSkeletalMeshAsset();
         for(int32 Side=0;Side<2;++Side)
         {
-            auto* Shoe=FirstPersonFeet[Side].Get();auto* Asset=FootViewMeshes[(CharacterVariant?2:0)+Side].Get();
+            const int32 AssetIndex = CharacterVariant * 2 + Side;
+            auto* Shoe=FirstPersonFeet[Side].Get();
+            auto* Asset = AssetIndex < UE_ARRAY_COUNT(FootViewMeshes) ? FootViewMeshes[AssetIndex].Get() : nullptr;
             Shoe->SetStaticMesh(Asset);Shoe->SetMaterial(0,BodyMesh->GetMaterial(0));FootViewVertices[Side].Reset();
             if(Asset&&Asset->GetRenderData()&&Asset->GetRenderData()->LODResources.Num())
             {

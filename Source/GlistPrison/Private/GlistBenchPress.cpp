@@ -170,7 +170,7 @@ void AGlistBenchPress::Tick(float DeltaSeconds)
             int32 Variant=FMath::RandRange(1,3);
             if(Variant==LastEffortVariant)Variant=Variant%3+1;
             LastEffortVariant=Variant;
-            MulticastBenchSound(FName(*FString::Printf(TEXT("%sEffort%d"),It->CharacterVariant?TEXT("Female"):TEXT("Male"),Variant)),.16f);
+            MulticastBenchSound(FName(*FString::Printf(TEXT("%sEffort%d"),It->CharacterVariant==1?TEXT("Female"):TEXT("Male"),Variant)),.16f);
             LastBreathTime=GetWorld()->GetTimeSeconds();bEffortBreathPlayed=true;break;
         }
     }

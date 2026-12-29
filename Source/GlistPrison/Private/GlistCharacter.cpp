@@ -33,6 +33,7 @@
 #include "InputCoreTypes.h"
 #include "Materials/MaterialInterface.h"
 #include "Engine/Texture2D.h"
+#include "TimerManager.h"
 
 AGlistCharacter::AGlistCharacter(const FObjectInitializer& Init)
     : Super(Init.SetDefaultSubobjectClass<UGlistMovementComponent>(CharacterMovementComponentName))
@@ -68,7 +69,8 @@ AGlistCharacter::AGlistCharacter(const FObjectInitializer& Init)
     CreateFirstPersonFeet();
     SleepAnimationAssets = {
         TSoftObjectPtr<UAnimSequence>(FSoftObjectPath(TEXT("/Game/Prison/Characters/FirstPersonInteractions/Inmate/InmateSleep.InmateSleep"))),
-        TSoftObjectPtr<UAnimSequence>(FSoftObjectPath(TEXT("/Game/Prison/Characters/FirstPersonInteractions/Mischief/InmateSleep.InmateSleep")))
+        TSoftObjectPtr<UAnimSequence>(FSoftObjectPath(TEXT("/Game/Prison/Characters/FirstPersonInteractions/Mischief/InmateSleep.InmateSleep"))),
+        TSoftObjectPtr<UAnimSequence>(FSoftObjectPath(TEXT("/Game/Prison/Characters/Inmate1101/Source/Inmate1101Sleep_Normally.Inmate1101Sleep_Normally")))
     };
     ThirdPersonBoom = CreateDefaultSubobject<USpringArmComponent>(TEXT("ThirdPersonBoom"));
     ThirdPersonBoom->SetupAttachment(GetCapsuleComponent());
@@ -102,6 +104,11 @@ AGlistCharacter::AGlistCharacter(const FObjectInitializer& Init)
     static ConstructorHelpers::FObjectFinder<USkeletalMesh> FemaleMesh(TEXT("/Game/Prison/Characters/Mischief/Source/Mischief_Walks/SkeletalMeshes/Mischief_Walks"));
     ReplacementFemaleMesh=FemaleMesh.Object;
     ReplacementFemaleAnimClassAsset=FSoftObjectPath(TEXT("/Game/Prison/Characters/Mischief/LocomotionV2/ABP_Inmate_Advanced.ABP_Inmate_Advanced_C"));
+    static ConstructorHelpers::FObjectFinder<USkeletalMesh> Inmate1101(TEXT("/Game/Prison/Characters/Inmate1101/Source/Inmate1101.Inmate1101"));
+    Inmate1101Mesh = Inmate1101.Object;
+    Inmate1101AnimClassAsset = FSoftObjectPath(TEXT("/Game/Prison/Characters/Inmate1101/Locomotion/ABP_Inmate_Advanced.ABP_Inmate_Advanced_C"));
+    Inmate1101SingleStrike = FSoftObjectPath(TEXT("/Game/Prison/Characters/Inmate1101/Actions/Inmate1101ActionsSingleStrike.Inmate1101ActionsSingleStrike"));
+    Inmate1101DoubleStrike = FSoftObjectPath(TEXT("/Game/Prison/Characters/Inmate1101/Actions/Inmate1101ActionsDoubleStrike.Inmate1101ActionsDoubleStrike"));
 }
 void AGlistCharacter::BeginPlay()
 {
@@ -119,6 +126,7 @@ void AGlistCharacter::BeginPlay()
     // Older pawn Blueprints retain their previous Dora property; skin 2 now uses the replacement.
     ReplacementFemaleAnimClass=ReplacementFemaleAnimClassAsset.LoadSynchronous();
     if(ReplacementFemaleMesh)DoraMesh=ReplacementFemaleMesh;
+    Inmate1101AnimClass = Inmate1101AnimClassAsset.LoadSynchronous();
     bFirstPerson = true;
     FirstPersonCamera->SetActive(true);
     ThirdPersonCamera->SetActive(false);
@@ -203,38 +211,53 @@ void AGlistCharacter::SetupPlayerInputComponent(UInputComponent* Input)
     Input->BindAction(TEXT("GlistCrouch"),IE_Released,this,&AGlistCharacter::CrouchReleased);
     Input->BindKey(EKeys::One,IE_Pressed,this,&AGlistCharacter::SelectOriginalCharacter);
     Input->BindKey(EKeys::Two,IE_Pressed,this,&AGlistCharacter::SelectDoraCharacter);
+    Input->BindKey(EKeys::Three,IE_Pressed,this,&AGlistCharacter::SelectInmate1101);
     Input->BindKey(EKeys::NumPadOne,IE_Pressed,this,&AGlistCharacter::SelectOriginalCharacter);
     Input->BindKey(EKeys::NumPadTwo,IE_Pressed,this,&AGlistCharacter::SelectDoraCharacter);
+    Input->BindKey(EKeys::NumPadThree,IE_Pressed,this,&AGlistCharacter::SelectInmate1101);
+    Input->BindKey(EKeys::LeftMouseButton, IE_Pressed, this, &AGlistCharacter::Inmate1101StrikePressed).bConsumeInput = false;
+}
+bool AGlistCharacter::HasCharacterAppearance(uint8 Variant) const
+{
+    switch (Variant)
+    {
+    case 0: return true;
+    case 1: return DoraMesh && ReplacementFemaleAnimClass;
+    case 2: return Inmate1101Mesh && Inmate1101AnimClass;
+    default: return false;
+    }
 }
 void AGlistCharacter::SelectCharacter(uint8 Variant)
 {
-    if(Variant>1||PullUpBar||IsSleeping()||IsGateKeypadOpen()||!IsLocallyControlled())return;
+    if(!HasCharacterAppearance(Variant)||PullUpBar||IsSleeping()||IsGateKeypadOpen()||!IsLocallyControlled())return;
     ServerSelectCharacter(Variant);
 }
 void AGlistCharacter::ServerSelectCharacter_Implementation(uint8 Variant)
 {
-    if(Variant>1||Variant==CharacterVariant||PullUpBar||IsSleeping())return;
-    if(Variant==1&&(!DoraMesh||!ReplacementFemaleAnimClass))return;
+    if(!HasCharacterAppearance(Variant)||Variant==CharacterVariant||PullUpBar||IsSleeping())return;
     CharacterVariant=Variant;OnRep_CharacterVariant();ForceNetUpdate();
 }
 void AGlistCharacter::OnRep_CharacterVariant()
 {
     if(!bAppearanceReady||!OriginalCharacterMesh)return;
-    if(CharacterVariant==1&&(!DoraMesh||!ReplacementFemaleAnimClass))return;
+    if(!HasCharacterAppearance(CharacterVariant))return;
+    GetWorldTimerManager().ClearTimer(Inmate1101StrikeClickTimer);
+    Inmate1101StrikeMontage = nullptr;
     auto* BodyMesh=GetMesh();
     BodyMesh->EmptyOverrideMaterials();
-    if(CharacterVariant==1)
+    if(CharacterVariant!=0)
     {
-        BodyMesh->SetSkeletalMesh(DoraMesh);
-        const auto Bounds=DoraMesh->GetBounds();
+        USkeletalMesh* SelectedMesh = CharacterVariant == 1 ? DoraMesh.Get() : Inmate1101Mesh.Get();
+        BodyMesh->SetSkeletalMesh(SelectedMesh);
+        const auto Bounds=SelectedMesh->GetBounds();
         const float Height=Bounds.BoxExtent.Z*2.f;
         const float Scale=(GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight()*2.f-6.f)/FMath::Max(Height,1.f);
         BodyMesh->SetRelativeRotation(FRotator(0,OriginalCharacterTransform.Rotator().Yaw,0));
         BodyMesh->SetRelativeScale3D(FVector(Scale));
-        DoraMeshBaseZ=-GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight()-(Bounds.Origin.Z-Bounds.BoxExtent.Z)*Scale;
-        BodyMesh->SetRelativeLocation(FVector(0,0,DoraMeshBaseZ));
+        const float BaseZ=-GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight()-(Bounds.Origin.Z-Bounds.BoxExtent.Z)*Scale;
+        BodyMesh->SetRelativeLocation(FVector(0,0,BaseZ));
         BodyMesh->SetAnimationMode(EAnimationMode::AnimationBlueprint);
-        BodyMesh->SetAnimInstanceClass(ReplacementFemaleAnimClass);
+        BodyMesh->SetAnimInstanceClass(CharacterVariant == 1 ? ReplacementFemaleAnimClass : Inmate1101AnimClass);
     }
     else
     {
@@ -496,7 +519,7 @@ void AGlistCharacter::UpdateFootsteps(float Dt)
     }
     else
     {
-        // The alternate Dora single-node character has no contact curves.
+        // Fall back to travelled distance when no locomotion instance provides contact curves.
         FootstepDistance+=Distance;
         if(FootstepDistance<Stride)return;
         FootstepDistance=FMath::Fmod(FootstepDistance,Stride);
