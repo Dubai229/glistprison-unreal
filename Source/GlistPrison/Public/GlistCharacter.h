@@ -81,6 +81,8 @@ public:
     AGlistPullUpBar* FindPullUpBar() const;
     AGlistPullUpBar* GetPullUpBar() const { return PullUpBar; }
     bool IsSleeping() const { return SleepingBed != nullptr; }
+    UFUNCTION(BlueprintPure) bool IsSeated() const { return SeatedFurniture != nullptr; }
+    AStaticMeshActor* FindSeat(FVector& OutAnchor, double& OutDistanceSquared) const;
     AStaticMeshActor* FindSleepingBed(double* OutDistanceSquared = nullptr) const;
     float GetInteractionReach() const;
     FVector GetInteractionTarget() const { return InteractionTarget; }
@@ -201,6 +203,19 @@ protected:
     bool bWakeCameraCollision = true;
     bool bSleepPoseActive = false;
     bool bWakeFirstPerson = true;
+    bool CanChooseSeat() const;
+    bool TrySit(AStaticMeshActor& Furniture, const FRotator& View);
+    void LeaveSeat();
+    UFUNCTION() void OnRep_SeatedFurniture();
+    UPROPERTY(ReplicatedUsing=OnRep_SeatedFurniture) TObjectPtr<AStaticMeshActor> SeatedFurniture;
+    UPROPERTY(Replicated) int32 OccupiedSeat = INDEX_NONE;
+    UPROPERTY() TArray<TSoftObjectPtr<UAnimSequence>> SeatAnimationAssets;
+    UPROPERTY(Transient) TSubclassOf<UAnimInstance> StandingAnimClass;
+    FTransform StandingMeshTransform;
+    FVector SeatApproach = FVector::ZeroVector;
+    float StandingSeatYaw = 0.f;
+    ECollisionEnabled::Type StandingSeatCollision = ECollisionEnabled::QueryAndPhysics;
+    bool bSeatPoseActive = false;
     TSharedPtr<SWidget> PauseMenuWidget;
     UPROPERTY(EditDefaultsOnly, Category="Glist|Pause Menu Audio")
     TObjectPtr<USoundBase> PauseMenuMusic;

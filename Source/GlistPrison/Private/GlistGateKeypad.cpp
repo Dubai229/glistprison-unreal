@@ -214,7 +214,7 @@ public:
   auto* PC=WeakPC.Get();auto* User=PC?Cast<AGlistCharacter>(PC->GetPawn()):nullptr;
   FVector Anchor = FVector::ZeroVector;
   const TCHAR* Prompt = nullptr;
-  const bool bCentered = User && User->IsSleeping() && !User->IsPauseMenuOpen();
+  const bool bCentered = User && (User->IsSleeping() || User->IsSeated()) && !User->IsPauseMenuOpen();
   if (bCentered) Prompt = TEXT("E  —  Встать");
   if(User&&!User->IsGateKeypadOpen()&&!User->IsPauseMenuOpen()&&!User->GetPullUpBar())
   {
@@ -222,6 +222,8 @@ public:
    if (BedRefresh <= 0.f)
    {
     NearbyBed = User->FindSleepingBed();
+    double SeatDistance;
+    NearbySeat = User->FindSeat(SeatAnchor, SeatDistance);
     BedRefresh = .15f;
    }
    if (!Prompt)
@@ -246,6 +248,11 @@ public:
    {
     Anchor = NearbyBed->GetActorLocation() + FVector(0, 0, 50);
     Prompt = TEXT("E  —  Лечь");
+   }
+   if (!Prompt && NearbySeat.IsValid())
+   {
+    Anchor = SeatAnchor;
+    Prompt = TEXT("E  —  Сесть");
    }
   }
   bool Show=false;
@@ -277,6 +284,8 @@ public:
  }
 private:
  TWeakObjectPtr<APlayerController> WeakPC;TSharedPtr<SBorder> Hint;FVector2D Position=FVector2D::ZeroVector;float Alpha=0;
+ TWeakObjectPtr<AStaticMeshActor> NearbySeat;
+ FVector SeatAnchor = FVector::ZeroVector;
  TSharedPtr<STextBlock> Label;
  FString LastPrompt;
  TWeakObjectPtr<AStaticMeshActor> NearbyBed;

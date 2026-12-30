@@ -24,7 +24,7 @@ bool AGlistCharacter::IsInmate1101StrikePlaying() const
 bool AGlistCharacter::CanPlayInmate1101Strike() const
 {
     if (CharacterVariant != 2 || Inmate1101SingleStrike.IsNull() || Inmate1101DoubleStrike.IsNull()
-        || PullUpBar || IsSleeping() || IsGateKeypadOpen() || IsPauseMenuOpen() || bIsCrouched
+        || PullUpBar || IsSleeping() || IsSeated() || IsGateKeypadOpen() || IsPauseMenuOpen() || bIsCrouched
         || !GetCharacterMovement()->IsMovingOnGround() || IsInmate1101StrikePlaying())
         return false;
 

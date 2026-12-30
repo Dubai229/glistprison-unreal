@@ -102,7 +102,7 @@ void AGlistBilliards::BeginPlay()
 }
 bool AGlistBilliards::CanPlay(AGlistCharacter* C) const
 {
- if(!C||Balls.Num()!=16||Player.IsValid()||C->GetPullUpBar()||C->IsSleeping())return false;
+ if(!C||Balls.Num()!=16||Player.IsValid()||C->GetPullUpBar()||C->IsSleeping()||C->IsSeated())return false;
  const FVector2D P=Local(C->GetActorLocation());
  const FVector2D Edge(FMath::Max(0.,FMath::Abs(P.X)-HalfSize.X),FMath::Max(0.,FMath::Abs(P.Y)-HalfSize.Y));
  if(Edge.SizeSquared()>FMath::Square(110.)||FMath::Abs(C->GetActorLocation().Z-PlaneOrigin.Z)>170)return false;

@@ -35,9 +35,10 @@ def decal_material(name,filename):
     assert A.save_loaded_asset(texture)
     node=m.expr(mat,u.MaterialExpressionTextureSample,texture=texture)
     uv=m.expr(mat,u.MaterialExpressionCustom,output_type=u.CustomMaterialOutputType.CMOT_FLOAT2)
-    inp=u.CustomInput();inp.set_editor_property('input_name','P');uv.set_editor_property('inputs',[inp])
-    uv.set_editor_property('code', 'return float2(-(P.y+88)/310+.5,.5-(P.z-305)/105);' if 'English' in name else 'return float2((P.y+950)/118+.5,.5-(P.z-285)/132);')
-    m.link(m.expr(mat,u.MaterialExpressionWorldPosition),'',uv,'P')
+    inp=u.CustomInput();inp.set_editor_property('input_name','DecalUV');uv.set_editor_property('inputs',[inp])
+    # Deferred decal UVs are local Z/Y. Convert them to upright stencil U/V.
+    uv.set_editor_property('code','return 1.0 - DecalUV.yx;')
+    m.link(m.expr(mat,u.MaterialExpressionTextureCoordinate),'',uv,'DecalUV')
     m.link(uv,'',node,'UVs')
     opacity=m.expr(mat,u.MaterialExpressionMultiply,const_b=.90)
     m.link(node,'A',opacity,'A')
@@ -81,13 +82,12 @@ return float4(paint,alpha);''')
     assert A.save_loaded_asset(number_mat)
 with u.ScopedEditorTransaction('Library wall stencils and shelf identification'):
     for label,position,rotation,width,height,material in [
-        ('Library | English wall stencil',u.Vector(-1484,-88,305),u.Rotator(yaw=180),310.,105.,library),
+        ('Library | English wall stencil',u.Vector(-1484,-88,305),u.Rotator(),310.,105.,library),
     ]:
         actor=existing.get(label)
         if actor is None:actor=ed.spawn_actor_from_class(u.DecalActor,position,rotation)
         actor.modify();actor.set_actor_label(label);actor.set_folder_path('Prison/Library/Signage')
         actor.set_actor_location(position,False,True);actor.set_actor_rotation(rotation,False)
-        actor.decal.set_relative_rotation(u.Rotator(),False,True)
         actor.decal.set_decal_material(material)
         actor.decal.set_editor_property('decal_size',u.Vector(5,width/2,height/2))
         actor.decal.set_editor_property('fade_screen_size',0.0)

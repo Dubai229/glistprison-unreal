@@ -100,7 +100,7 @@ void AGlistCharacter::OnRep_PullUpBar()
 
 void AGlistCharacter::JumpOrPullUp()
 {
-    if (IsSleeping()) return;
+    if (IsSleeping() || IsSeated()) return;
     if (!PullUpBar)
     {
         Jump();

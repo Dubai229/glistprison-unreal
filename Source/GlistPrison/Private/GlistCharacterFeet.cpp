@@ -59,7 +59,7 @@ void AGlistCharacter::RefreshFirstPersonBody()
     const FRotator View=Controller?Controller->GetControlRotation().GetNormalized():FirstPersonCamera->GetComponentRotation();
     const float Reveal=FMath::SmoothStep(50.f,75.f,-float(View.Pitch));
     const auto* LocalPC=Cast<APlayerController>(Controller);
-    const bool Visible=IsLocallyControlled()&&bFirstPerson&&LocalPC&&LocalPC->GetViewTarget()==this&&!GetPullUpBar()&&!IsSleeping()&&Reveal>0.f;
+    const bool Visible=IsLocallyControlled()&&bFirstPerson&&LocalPC&&LocalPC->GetViewTarget()==this&&!GetPullUpBar()&&!IsSleeping()&&!IsSeated()&&Reveal>0.f;
     int32 Width=1920,Height=1080;if(auto* PC=Cast<APlayerController>(Controller))PC->GetViewportSize(Width,Height);
     double TanVertical=FMath::Tan(FMath::DegreesToRadians(FirstPersonCamera->FieldOfView*.5))*FMath::Max(1,Height)/FMath::Max(1,Width);
     if(auto* PC=Cast<APlayerController>(Controller))if(auto* Player=PC->GetLocalPlayer())

@@ -1,14 +1,31 @@
+# Unreal build outputs, local caches, saves and editor backups (including plugins).
 Binaries/
 DerivedDataCache/
 Intermediate/
 Saved/
-/.vs/
+/Build/**/FileOpenOrder/
+*.utrace
+*.dmp
+
+# Generated IDE files and local settings.
+.vs/
 *.sln
+*.suo
+*.vcxproj.user
+*.VC.db
+*.VC.opendb
+/compile_commands.json
+.idea/
+.vscode/
+
+# Local dependencies and Python caches.
 /Scripts/_deps/
 __pycache__/
 *.pyc
-.idea/
-.vscode/
+*.pyo
+.pytest_cache/
+
+# Machine-specific configuration and generated source-art diagnostics.
 .env
 .env.*
 !.env.example
@@ -18,4 +35,3 @@ Desktop.ini
 .DS_Store
 /SourceAssets/*_error.txt
 /SourceAssets/render_settings.json
-/Build/**/FileOpenOrder/

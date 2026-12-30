@@ -72,6 +72,11 @@ AGlistCharacter::AGlistCharacter(const FObjectInitializer& Init)
         TSoftObjectPtr<UAnimSequence>(FSoftObjectPath(TEXT("/Game/Prison/Characters/FirstPersonInteractions/Mischief/InmateSleep.InmateSleep"))),
         TSoftObjectPtr<UAnimSequence>(FSoftObjectPath(TEXT("/Game/Prison/Characters/Inmate1101/Source/Inmate1101Sleep_Normally.Inmate1101Sleep_Normally")))
     };
+    SeatAnimationAssets = {
+        TSoftObjectPtr<UAnimSequence>(FSoftObjectPath(TEXT("/Game/Prison/Characters/Seating/A_Inmate_Seated.A_Inmate_Seated"))),
+        TSoftObjectPtr<UAnimSequence>(FSoftObjectPath(TEXT("/Game/Prison/Characters/Seating/A_Mischief_Seated.A_Mischief_Seated"))),
+        TSoftObjectPtr<UAnimSequence>(FSoftObjectPath(TEXT("/Game/Prison/Characters/Seating/A_Inmate1101_Seated.A_Inmate1101_Seated")))
+    };
     ThirdPersonBoom = CreateDefaultSubobject<USpringArmComponent>(TEXT("ThirdPersonBoom"));
     ThirdPersonBoom->SetupAttachment(GetCapsuleComponent());
     ThirdPersonBoom->SetRelativeLocation(FVector(0,0,55));
@@ -159,7 +164,7 @@ void AGlistCharacter::BeginPlay()
         GetWorld()->SpawnActor<AGlistCrouchTestProbe>();
 #endif
 }
-void AGlistCharacter::CrouchPressed(){if(!PullUpBar&&!IsSleeping()&&!IsPauseMenuOpen()&&!IsGateKeypadOpen()){RequestSprint(false);Crouch();}}
+void AGlistCharacter::CrouchPressed(){if(!PullUpBar&&!IsSleeping()&&!IsSeated()&&!IsPauseMenuOpen()&&!IsGateKeypadOpen()){RequestSprint(false);Crouch();}}
 void AGlistCharacter::CrouchReleased(){UnCrouch();}
 void AGlistCharacter::OnStartCrouch(float Adjust,float Scaled)
 {
@@ -229,12 +234,12 @@ bool AGlistCharacter::HasCharacterAppearance(uint8 Variant) const
 }
 void AGlistCharacter::SelectCharacter(uint8 Variant)
 {
-    if(!HasCharacterAppearance(Variant)||PullUpBar||IsSleeping()||IsGateKeypadOpen()||!IsLocallyControlled())return;
+    if(!HasCharacterAppearance(Variant)||PullUpBar||IsSleeping()||IsSeated()||IsGateKeypadOpen()||!IsLocallyControlled())return;
     ServerSelectCharacter(Variant);
 }
 void AGlistCharacter::ServerSelectCharacter_Implementation(uint8 Variant)
 {
-    if(!HasCharacterAppearance(Variant)||Variant==CharacterVariant||PullUpBar||IsSleeping())return;
+    if(!HasCharacterAppearance(Variant)||Variant==CharacterVariant||PullUpBar||IsSleeping()||IsSeated())return;
     CharacterVariant=Variant;OnRep_CharacterVariant();ForceNetUpdate();
 }
 void AGlistCharacter::OnRep_CharacterVariant()
@@ -272,25 +277,30 @@ void AGlistCharacter::OnRep_CharacterVariant()
 }
 void AGlistCharacter::MoveForward(float Value)
 {
-    if (!PullUpBar && !IsSleeping() && Controller && !FMath::IsNearlyZero(Value)) AddMovementInput(FRotationMatrix(FRotator(0,Controller->GetControlRotation().Yaw,0)).GetUnitAxis(EAxis::X),Value);
+    if (!PullUpBar && !IsSleeping() && !IsSeated() && Controller && !FMath::IsNearlyZero(Value)) AddMovementInput(FRotationMatrix(FRotator(0,Controller->GetControlRotation().Yaw,0)).GetUnitAxis(EAxis::X),Value);
 }
 void AGlistCharacter::MoveRight(float Value)
 {
-    if (!PullUpBar && !IsSleeping() && Controller && !FMath::IsNearlyZero(Value)) AddMovementInput(FRotationMatrix(FRotator(0,Controller->GetControlRotation().Yaw,0)).GetUnitAxis(EAxis::Y),Value);
+    if (!PullUpBar && !IsSleeping() && !IsSeated() && Controller && !FMath::IsNearlyZero(Value)) AddMovementInput(FRotationMatrix(FRotator(0,Controller->GetControlRotation().Yaw,0)).GetUnitAxis(EAxis::Y),Value);
 }
 void AGlistCharacter::RequestSprint(bool bSprint) { CastChecked<UGlistMovementComponent>(GetCharacterMovement())->bSprintRequested = bSprint; }
-void AGlistCharacter::SprintPressed() { if (!PullUpBar && !IsSleeping()) RequestSprint(true); }
+void AGlistCharacter::SprintPressed() { if (!PullUpBar && !IsSleeping() && !IsSeated()) RequestSprint(true); }
 void AGlistCharacter::SprintReleased() { RequestSprint(false); }
 void AGlistCharacter::Interact()
 {
     if(!IsLocallyControlled()) return;
     if(IsGateKeypadOpen()||IsPauseMenuOpen())return;
+    const FRotator View = Controller ? Controller->GetControlRotation() : GetActorRotation();
+    if (IsSeated())
+    {
+        ServerInteract(SeatedFurniture, View);
+        return;
+    }
     for(TActorIterator<AGlistBilliards> It(GetWorld());It;++It)
     {
         if(It->IsPlaying()){It->Leave();return;}
         if(It->CanPlay(this)){It->Play(this);return;}
     }
-    const FRotator View = Controller ? Controller->GetControlRotation() : GetActorRotation();
     if (IsSleeping())
     {
         ServerInteract(SleepingBed, View);
@@ -317,12 +327,24 @@ void AGlistCharacter::Interact()
         if(D<Distance&&It->CanInteract(this)) { Best=*It; Distance=D; }
     }
     double BedDistance = 0;
-    if (auto* Bed = FindSleepingBed(&BedDistance); Bed && BedDistance < Distance) Best = Bed;
+    if (auto* Bed = FindSleepingBed(&BedDistance); Bed && BedDistance < Distance)
+    {
+        Best = Bed;
+        Distance = BedDistance;
+    }
+    FVector SeatAnchor;
+    double SeatDistance;
+    if (auto* Seat = FindSeat(SeatAnchor, SeatDistance); Seat && SeatDistance < Distance) Best = Seat;
     if (Best) ServerInteract(Best, View);
 }
 void AGlistCharacter::ServerInteract_Implementation(AActor* Target,FRotator InteractionView)
 {
     if(!IsValid(Target)||Target->GetWorld()!=GetWorld()||InteractionView.ContainsNaN())return;
+    if (IsSeated())
+    {
+        if (Target == SeatedFurniture) LeaveSeat();
+        return;
+    }
     if (IsSleeping())
     {
         if (Target == SleepingBed) LeaveBed();
@@ -338,7 +360,10 @@ void AGlistCharacter::ServerInteract_Implementation(AActor* Target,FRotator Inte
         Bar->TryMount(*this, InteractionView);
         return;
     }
-    if(auto* Bed=Cast<AStaticMeshActor>(Target)) LieOnBed(*Bed);
+    if (auto* Furniture = Cast<AStaticMeshActor>(Target))
+    {
+        if (!TrySit(*Furniture, InteractionView)) LieOnBed(*Furniture);
+    }
     else if (auto* Control = Cast<AGlistCellDoorControl>(Target))
     {
         if (Control->TryToggle(this)) MulticastInteractionGesture(Control->GetInteractionLocation());
@@ -425,12 +450,13 @@ void AGlistCharacter::Tick(float Dt)
     // Keep the eye inside the blocking capsule, even when looking down against a thin grille.
     const FVector EyeForward=FVector::ZeroVector;
     Eye.X=FMath::FInterpTo(Eye.X,EyeForward.X,Dt,18.f);Eye.Y=FMath::FInterpTo(Eye.Y,EyeForward.Y,Dt,18.f);
-    Eye.Z=FMath::FInterpTo(Eye.Z,bIsCrouched?CrouchedEyeHeight:StandingCameraZ,Dt,12.f);FirstPersonCamera->SetRelativeLocation(Eye);
+    const float TargetEye = IsSeated() ? 26.f : (bIsCrouched ? CrouchedEyeHeight : StandingCameraZ);
+    Eye.Z=FMath::FInterpTo(Eye.Z,TargetEye,Dt,12.f);FirstPersonCamera->SetRelativeLocation(Eye);
     if (const auto* Bench = Cast<AGlistBenchPress>(PullUpBar))
         ThirdPersonBoom->SetWorldLocation(Bench->GetPadLocation() + FVector(0, 0, 27));
     else if (!IsSleeping())
     {
-        const FVector Target(0, 0, bIsCrouched ? StandingBoomZ - 20.f : StandingBoomZ);
+        const FVector Target(0, 0, IsSeated() ? 24.f : (bIsCrouched ? StandingBoomZ - 20.f : StandingBoomZ));
         ThirdPersonBoom->SetRelativeLocation(FMath::VInterpTo(ThirdPersonBoom->GetRelativeLocation(), Target, Dt, 12.f));
     }
     UpdateDayNightDebugInput();
@@ -559,6 +585,8 @@ void AGlistCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutL
     DOREPLIFETIME_CONDITION(AGlistCharacter,PullUpMountPosition,COND_OwnerOnly);
     DOREPLIFETIME(AGlistCharacter,PullUpBar);
     DOREPLIFETIME(AGlistCharacter,SleepingBed);
+    DOREPLIFETIME(AGlistCharacter,SeatedFurniture);
+    DOREPLIFETIME(AGlistCharacter,OccupiedSeat);
     DOREPLIFETIME_CONDITION(AGlistCharacter,Stamina,COND_OwnerOnly);
     DOREPLIFETIME_CONDITION(AGlistCharacter,Health,COND_OwnerOnly);
     DOREPLIFETIME_CONDITION(AGlistCharacter,bStaminaExhausted,COND_OwnerOnly);
