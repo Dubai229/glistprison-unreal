@@ -36,7 +36,7 @@ def snapshot():
 before = snapshot()
 chair = next(actor for actor in ed.get_all_level_actors() if actor.get_name() == 'StaticMeshActor_1299')
 assert 'Office_Chair' in ' '.join(c.static_mesh.get_path_name() for c in chair.get_components_by_class(u.StaticMeshComponent) if c.static_mesh)
-source = '/Game/COP/Meshy_AI_Officer_Broadside_20261230_animated_mixamo_All_animation/SkeletalMeshes/'
+source = '/Game/COP/idle/SkeletalMeshes/'
 stem = 'Meshy_AI_Officer_Broadside_20261230_animated_mixamo_All_animation'
 mesh = u.load_asset(source + stem)
 source_idle = u.load_asset(source + stem + 'Idle')
