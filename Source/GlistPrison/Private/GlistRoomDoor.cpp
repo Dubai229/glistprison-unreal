@@ -92,6 +92,18 @@ bool AGlistRoomDoor::WouldHitPawn(float Angle) const
 {
     return PawnClearance(Angle)<0;
 }
+bool AGlistRoomDoor::OpenForGuard(ACharacter* Guard)
+{
+    if(!HasAuthority()||!IsValid(Guard)||!Guard->ActorHasTag(TEXT("NPC.Guard.Office"))||Guard->GetWorld()!=GetWorld())return false;
+    if(FVector::DistSquared(Guard->GetActorLocation(),GetActorLocation())>FMath::Square(InteractionRange))return false;
+    if(Motion.bOpen)
+    {
+        if(!IsMoving()&&FMath::Abs(GetAngle())<SwingDegrees*.85f)StartMotion(LastOpenAngle,true);
+        return true;
+    }
+    FVector Eye;FRotator View;Guard->GetActorEyesViewPoint(Eye,View);View=(GetInteractionLocation()-Eye).Rotation();
+    return TryToggle(Guard,&View);
+}
 float AGlistRoomDoor::PawnClearance(float Angle) const
 {
     if(!Leaf->GetStaticMesh())return MAX_flt;

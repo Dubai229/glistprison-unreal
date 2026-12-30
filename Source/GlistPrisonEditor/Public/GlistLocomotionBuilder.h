@@ -30,5 +30,7 @@ public:
     UFUNCTION(BlueprintCallable, Category="Glist|Editor")
     static FString AllowCrouchTransitionJumps(const FString& AnimBlueprintPath);
     UFUNCTION(BlueprintCallable, Category="Glist|Editor")
+    static FString BuildOfficeGuard(USkeletalMesh* Mesh,UAnimSequence* Idle,UAnimSequence* Walk,UAnimSequence* Tap,const FString& Destination);
+    UFUNCTION(BlueprintCallable, Category="Glist|Editor")
     static FString UpdateLandingRecovery(const FString& AnimBlueprintPath, const FString& GaitPath, const FString& CrouchPath, float WalkSpeed, float SprintSpeed, float CrouchSpeed);
 };

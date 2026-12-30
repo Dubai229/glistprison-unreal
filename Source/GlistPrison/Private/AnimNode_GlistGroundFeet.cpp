@@ -1,12 +1,14 @@
 #include "AnimNode_GlistGroundFeet.h"
 #include "GlistAnimInstance.h"
 #include "GlistCharacter.h"
+#include "GlistGuard.h"
 #include "Animation/AnimInstanceProxy.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Engine/World.h"
+#include "Engine/SkeletalMesh.h"
 #include "TwoBoneIK.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -29,7 +31,13 @@ void FAnimNode_GlistGroundFeet::Initialize_AnyThread(const FAnimationInitializeC
 }
 void FAnimNode_GlistGroundFeet::InitializeBoneReferences(const FBoneContainer& Bones)
 {
-    for(int32 I=0;I<2;++I) { Feet[I].Initialize(Bones); Knees[I].Initialize(Bones); Thighs[I].Initialize(Bones); }
+    for(int32 I=0;I<2;++I)
+    {
+        Feet[I].Initialize(Bones);Knees[I].Initialize(Bones);Thighs[I].Initialize(Bones);
+        const auto& Ref=Bones.GetReferenceSkeleton();int32 Index=Ref.FindBoneIndex(Feet[I].BoneName);FTransform T=FTransform::Identity;
+        while(Index!=INDEX_NONE){T=T*Ref.GetRefBonePose()[Index];Index=Ref.GetParentIndex(Index);}
+        ReferenceFootHeight[I]=T.GetLocation().Z;
+    }
     RightArm.Initialize(Bones);
     RightForearm.Initialize(Bones);
     RightHand.Initialize(Bones);
@@ -41,15 +49,18 @@ bool FAnimNode_GlistGroundFeet::IsValidToEvaluate(const USkeleton*,const FBoneCo
 }
 void FAnimNode_GlistGroundFeet::PreUpdate(const UAnimInstance* Instance)
 {
-    const AGlistCharacter* Character=Cast<AGlistCharacter>(Instance->TryGetPawnOwner());
+    const ACharacter* Character=Cast<ACharacter>(Instance->TryGetPawnOwner());
+    const AGlistCharacter* Player=Cast<AGlistCharacter>(Character);
+    const AGlistGuard* Guard=Cast<AGlistGuard>(Character);
     const USkeletalMeshComponent* Mesh=Instance->GetSkelMeshComponent();
     auto* Anim=const_cast<UGlistAnimInstance*>(Cast<UGlistAnimInstance>(Instance));
-    if(!Character||!Mesh||!Anim) { bGrounded=false; ReachWeight=0.f; return; }
+    const bool bGuard=Character&&Character->ActorHasTag(TEXT("NPC.Guard.Office"));
+    if(!Character||(!Player&&!bGuard)||!Mesh||!Anim) { bGrounded=false; ReachWeight=0.f; return; }
     MeshToWorld=Mesh->GetComponentTransform();
-    ReachWeight = Character->GetInteractionReach();
+    ReachWeight = Player?Player->GetInteractionReach():Guard?Guard->GetInteractionReach():0.f;
     if (ReachWeight > UE_KINDA_SMALL_NUMBER)
     {
-        ReachTarget = MeshToWorld.InverseTransformPosition(Character->GetInteractionTarget());
+        ReachTarget = MeshToWorld.InverseTransformPosition(Player?Player->GetInteractionTarget():Guard->GetInteractionTarget());
         ReachElbowDirection = MeshToWorld.InverseTransformVectorNoScale(
             Character->GetActorRightVector() - FVector::UpVector * .7);
     }
@@ -84,6 +95,14 @@ void FAnimNode_GlistGroundFeet::PreUpdate(const UAnimInstance* Instance)
                 // Furniture under a foot is not the character's supporting floor.
                 const bool SameFloor=Hit.GetComponent()==Floor.HitResult.GetComponent()||FMath::Abs(Height)<5.f;
                 GroundOffsets[I]=SameFloor&&FMath::Abs(Height)>1.f ? FMath::Clamp(Height,-8.f,8.f) : 0.f;
+                if(bGuard&&SameFloor&&bIdle)
+                {
+                    // This rig's idle lifts an ankle above its reference boot sole. Lower
+                    // each leg independently, retaining the skeleton's lengths and scale.
+                    const float Sole=Mesh->GetSkeletalMeshAsset()->GetBounds().Origin.Z-Mesh->GetSkeletalMeshAsset()->GetBounds().BoxExtent.Z;
+                    const float Target=Hit.ImpactPoint.Z+(ReferenceFootHeight[I]-Sole)*MeshToWorld.GetScale3D().Z;
+                    GroundOffsets[I]=FMath::Clamp(Target-float(Probe.Z),-14.f,8.f);
+                }
                 GroundNormals[I]=Hit.ImpactNormal;
             }
         }

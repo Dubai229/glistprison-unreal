@@ -26,6 +26,7 @@ private:
     FVector UnsolvedFeet[2] = {FVector::ZeroVector,FVector::ZeroVector};
     FVector GroundNormals[2] = {FVector::UpVector,FVector::UpVector};
     float GroundOffsets[2] = {0,0};
+    float ReferenceFootHeight[2] = {0,0};
     float AppliedOffsets[2] = {0,0};
     FQuat AppliedTilts[2] = {FQuat::Identity,FQuat::Identity};
     FVector PlantWorld[2]={FVector::ZeroVector,FVector::ZeroVector};

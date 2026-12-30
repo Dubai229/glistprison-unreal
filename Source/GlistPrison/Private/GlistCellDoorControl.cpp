@@ -140,6 +140,16 @@ void AGlistCellDoorControl::StartMotion(float Goal)
     ForceNetUpdate(); UpdateText(true);
     UE_LOG(LogTemp,Display,TEXT("GLIST_CELL_CONTROL_%s"),Goal>.5f?TEXT("OPENING"):TEXT("CLOSING"));
 }
+bool AGlistCellDoorControl::OpenForGuard(ACharacter* Guard)
+{
+    if(!HasAuthority()||!IsValid(Guard)||!Guard->ActorHasTag(TEXT("NPC.Guard.Office"))||Guard->GetWorld()!=GetWorld()||!Panel||Parts.IsEmpty())return false;
+    FVector Eye;FRotator Rotation;Guard->GetActorEyesViewPoint(Eye,Rotation);
+    if(FVector::DistSquared(Eye,GetInteractionLocation())>FMath::Square(InteractionRange))return false;
+    FHitResult Hit;FCollisionQueryParams Params(SCENE_QUERY_STAT(GuardCellPanel),true,Guard);Params.AddIgnoredActor(this);
+    if(GetWorld()->LineTraceSingleByChannel(Hit,Eye,GetInteractionLocation(),ECC_Visibility,Params)&&Hit.GetActor()!=Panel)return false;
+    if(Motion.To>.5f)return true;
+    bBlocked=false;StartMotion(1.f);return true;
+}
 void AGlistCellDoorControl::ApplyMotion()
 {
     const float P=GetProgress(); const float Smooth=P*P*(3.f-2.f*P);

@@ -1,5 +1,6 @@
 #include "GlistLocomotionBuilder.h"
 #include "GlistAnimInstance.h"
+#include "GlistGuardAnimInstance.h"
 #include "GlistCharacter.h"
 #include "GlistCoopGameMode.h"
 #include "AnimGraphNode_GlistGroundFeet.h"
@@ -307,6 +308,78 @@ FString UGlistLocomotionBuilder::BuildDoraLocomotion(USkeletalMesh* Mesh,UAnimSe
     const_cast<FBlendSample&>(Blend->GetBlendSample(RunIndex)).RateScale=1.2f;
     Blend->ValidateSampleData();Blend->ResampleData();Blend->PostEditChange();Save(Blend);
     return TEXT("SUCCESS: Dora Idle_9, Walking and Run_02 at 1.2x playback; movement speeds unchanged");
+}
+
+FString UGlistLocomotionBuilder::BuildOfficeGuard(USkeletalMesh* Mesh,UAnimSequence* Idle,UAnimSequence* Walk,UAnimSequence* Tap,const FString& Destination)
+{
+    if(!Mesh||!Idle||!Walk||!Tap)return TEXT("ERROR: missing guard mesh or clips");
+    const auto& TargetRef=Mesh->GetSkeleton()->GetReferenceSkeleton();
+    for(auto* Source:{Idle,Walk,Tap})
+    {
+        const auto& Ref=Source->GetSkeleton()->GetReferenceSkeleton();
+        if(Ref.GetNum()!=TargetRef.GetNum())return TEXT("ERROR: guard source skeleton bone counts differ");
+        for(int32 I=0;I<Ref.GetNum();++I)if(Ref.GetBoneName(I)!=TargetRef.GetBoneName(I))return TEXT("ERROR: guard source bone order differs");
+    }
+    auto Prepare=[&](UAnimSequence* Source,const TCHAR* Name)
+    {
+        auto* Result=Clip(Source,Destination/Name);
+        // The GLB clips keep their imported data-model rig binding. Compatible
+        // skeletons share the same verified hierarchy without rebinding that rig.
+        if(Result->GetSkeleton()!=Mesh->GetSkeleton())Mesh->GetSkeleton()->AddCompatibleSkeleton(Result->GetSkeleton());
+        Result->PostEditChange();Save(Result);return Result;
+    };
+    auto* IdleClip=Prepare(Idle,TEXT("A_GuardIdle"));
+    auto* WalkClip=Prepare(Walk,TEXT("A_GuardWalk"));
+    auto* TapClip=Prepare(Tap,TEXT("A_GuardTap"));
+    Save(Mesh->GetSkeleton());
+    const FString Path=Destination/TEXT("ABP_OfficeGuard");
+    auto* BP=LoadObject<UAnimBlueprint>(nullptr,*Path);
+    if(!BP)BP=CastChecked<UAnimBlueprint>(FKismetEditorUtilities::CreateBlueprint(UGlistGuardAnimInstance::StaticClass(),CreatePackage(*Path),
+        *FPackageName::GetLongPackageAssetName(Path),BPTYPE_Normal,UAnimBlueprint::StaticClass(),UAnimBlueprintGeneratedClass::StaticClass()));
+    BP->TargetSkeleton=Mesh->GetSkeleton();
+    TArray<UEdGraph*> Graphs;BP->GetAllGraphs(Graphs);UEdGraph* Graph=nullptr;
+    for(auto* G:Graphs)if(G->GetFName()==TEXT("AnimGraph"))Graph=G;
+    if(!Graph)return TEXT("ERROR: no guard animation graph");
+    UAnimGraphNode_Root* Root=nullptr;TArray<UEdGraphNode*> Old;
+    for(UEdGraphNode* N:Graph->Nodes){if(auto* R=Cast<UAnimGraphNode_Root>(N))Root=R;else Old.Add(N);}
+    if(!Root)return TEXT("ERROR: no guard result pose");
+    for(auto* N:Old){N->BreakAllNodeLinks();Graph->RemoveNode(N);}Root->BreakAllNodeLinks();
+    auto* IdleNode=Node<UAnimGraphNode_SequencePlayer>(Graph,[&](auto* N){N->Node.SetSequence(IdleClip);N->Node.SetLoopAnimation(true);});
+    auto* WalkNode=Node<UAnimGraphNode_SequencePlayer>(Graph,[&](auto* N){N->Node.SetSequence(WalkClip);N->Node.SetLoopAnimation(true);});
+    Expose(WalkNode,TEXT("PlayRate"));Variable(Graph,TEXT("PlaybackRate"),WalkNode,TEXT("PlayRate"));
+    auto* WalkBlend=Node<UAnimGraphNode_BlendListByBool>(Graph);
+    Variable(Graph,TEXT("bWalking"),WalkBlend,TEXT("bActiveValue"));
+    Connect(WalkNode,TEXT("Pose"),WalkBlend,TEXT("BlendPose_0"));Connect(IdleNode,TEXT("Pose"),WalkBlend,TEXT("BlendPose_1"));
+    auto* TapNode=Node<UAnimGraphNode_SequenceEvaluator>(Graph,[&](auto* N){N->Node.SetSequence(TapClip);N->Node.SetShouldLoop(false);});
+    Expose(TapNode,TEXT("ExplicitTime"));Variable(Graph,TEXT("TapTime"),TapNode,TEXT("ExplicitTime"));
+    auto* TapBlend=Node<UAnimGraphNode_BlendListByBool>(Graph);
+    Variable(Graph,TEXT("bTapping"),TapBlend,TEXT("bActiveValue"));
+    Connect(TapNode,TEXT("Pose"),TapBlend,TEXT("BlendPose_0"));Connect(WalkBlend,TEXT("Pose"),TapBlend,TEXT("BlendPose_1"));
+    for(auto* Blend:{WalkBlend,TapBlend})for(const TCHAR* Name:{TEXT("BlendTime_0"),TEXT("BlendTime_1")})
+        Graph->GetSchema()->TrySetDefaultValue(*Pin(Blend,Name,EGPD_Input),TEXT("0.22"));
+    auto* ToCS=Node<UAnimGraphNode_LocalToComponentSpace>(Graph);
+    auto* Feet=Node<UAnimGraphNode_GlistGroundFeet>(Graph);
+    auto* ToLocal=Node<UAnimGraphNode_ComponentToLocalSpace>(Graph);
+    Connect(TapBlend,TEXT("Pose"),ToCS,TEXT("LocalPose"));Connect(ToCS,TEXT("ComponentPose"),Feet,TEXT("ComponentPose"));
+    Connect(Feet,TEXT("ComponentPose"),ToLocal,TEXT("ComponentPose"));Connect(ToLocal,TEXT("LocalPose"),Root,TEXT("Result"));
+    FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(BP);FCompilerResultsLog Log;
+    FKismetEditorUtilities::CompileBlueprint(BP,EBlueprintCompileOptions::None,&Log);
+    if(Log.NumErrors)return FString::Printf(TEXT("ERROR: %d guard blueprint errors"),Log.NumErrors);
+    Save(BP);
+    TArray<float> Speeds;const int32 Keys=WalkClip->GetDataModel()->GetNumberOfKeys();
+    const float Rate=WalkClip->GetDataModel()->GetFrameRate().AsDecimal();
+    for(FName Foot:{FName(TEXT("mixamorig_LeftFoot")),FName(TEXT("mixamorig_RightFoot"))})
+    {
+        float Minimum=BIG_NUMBER;for(int32 I=0;I<Keys;++I)Minimum=FMath::Min(Minimum,float(BoneCS(WalkClip,Foot,I).GetLocation().Z));
+        for(int32 I=1;I<Keys;++I)
+        {
+            const FVector P=BoneCS(WalkClip,Foot,I).GetLocation(),Prev=BoneCS(WalkClip,Foot,I-1).GetLocation();
+            const float Speed=FVector::Dist2D(P,Prev)*Rate;
+            if(P.Z<Minimum+4.f&&Speed>15.f&&Speed<250.f)Speeds.Add(Speed);
+        }
+    }
+    Speeds.Sort();const float Natural=Speeds.IsEmpty()?100.f:FMath::Clamp(Speeds[Speeds.Num()/2],65.f,150.f);
+    return FString::Printf(TEXT("SUCCESS: guard idle/walk/tap with grounded boots; walk_speed=%.2f"),Natural);
 }
 FString UGlistLocomotionBuilder::BuildInmateLocomotion(USkeletalMesh* Mesh,const TMap<FName,UAnimSequence*>& Clips,const FString& Destination,bool bCreatePawnAssets)
 {

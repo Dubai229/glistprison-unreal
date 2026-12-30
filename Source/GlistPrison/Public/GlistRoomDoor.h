@@ -34,6 +34,7 @@ public:
     UPROPERTY(EditAnywhere,Category="Door") float InteractionRange=240.f;
     bool CanInteract(const ACharacter* Character,const FRotator* ViewOverride=nullptr) const;
     bool TryToggle(ACharacter* Character,const FRotator* ViewOverride=nullptr);
+    bool OpenForGuard(ACharacter* Guard);
     FVector GetInteractionLocation() const;
     float GetAngle() const;
     bool IsOpen() const { return Motion.bOpen; }

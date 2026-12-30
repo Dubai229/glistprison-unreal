@@ -44,6 +44,7 @@ public:
     UPROPERTY(VisibleAnywhere) TObjectPtr<UPointLightComponent> RedLight;
     bool CanInteract(const ACharacter* Character) const;
     bool TryToggle(ACharacter* Character);
+    bool OpenForGuard(ACharacter* Guard);
     FVector GetInteractionLocation() const;
     float GetProgress() const;
     ECellDoorPhase GetPhase() const { return Motion.Phase; }
