@@ -44,6 +44,11 @@ bool AGlistLiftGate::SetOpenForGuard(ACharacter* Guard,bool bOpen)
 {
     if(!HasAuthority()||!IsValid(Guard)||!Guard->ActorHasTag(TEXT("NPC.Guard.Office"))||Guard->GetWorld()!=GetWorld())return false;
     if(FVector::Dist2D(Guard->GetActorLocation(),GetActorLocation())>240.f)return false;
+    return SetOpen(bOpen);
+}
+bool AGlistLiftGate::SetOpen(bool bOpen)
+{
+    if(!HasAuthority())return false;
     if(Motion.bOpen==bOpen&&FMath::IsNearlyEqual(Motion.To,bOpen?1.f:0.f))return true;
     if(!bOpen&&Occupied())return false;
     Motion.From=GetProgress();Motion.To=bOpen?1.f:0.f;Motion.StartTime=Clock();Motion.bOpen=bOpen;

@@ -19,11 +19,13 @@ public:
     UFUNCTION(BlueprintPure) float GetProgress() const;
     UFUNCTION(BlueprintPure) bool IsOpen() const { return Motion.bOpen && GetProgress()>.99f; }
 private:
+    friend class AGlistCellDoorControl;
     UPROPERTY(ReplicatedUsing=OnRep_Motion) FRoomDoorMotion Motion;
     TArray<FVector> Closed;
     UFUNCTION() void OnRep_Motion();
     UFUNCTION(NetMulticast,Unreliable) void MulticastSound();
     void Apply();
+    bool SetOpen(bool bOpen);
     bool Occupied() const;
     double Clock() const;
 };

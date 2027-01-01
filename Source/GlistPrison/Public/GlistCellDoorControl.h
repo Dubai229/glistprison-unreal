@@ -7,6 +7,7 @@ class UPointLightComponent;
 class UMaterialInterface;
 class UMaterialInstanceDynamic;
 class ACharacter;
+class AGlistLiftGate;
 
 UENUM(BlueprintType)
 enum class ECellDoorPhase : uint8 { Closed, Opening, Open, Closing };
@@ -58,8 +59,9 @@ protected:
     UFUNCTION() void OnRep_Motion();
     UFUNCTION(NetMulticast,Unreliable) void MulticastMotionSound();
 private:
-    struct FPart { TWeakObjectPtr<AActor> Actor; FVector Closed; };
+    struct FPart { TWeakObjectPtr<AActor> Actor; FVector Closed; FVector Travel; };
     TArray<FPart> Parts;
+    TArray<TWeakObjectPtr<AGlistLiftGate>> CorridorLifts;
     TArray<FBox> Passages;
     TArray<TWeakObjectPtr<AActor>> HelpLabels,StatusLabels;
     UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> GreenMaterial;

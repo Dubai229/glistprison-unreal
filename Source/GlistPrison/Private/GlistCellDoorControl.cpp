@@ -1,5 +1,6 @@
 #include "GlistCellDoorControl.h"
 #include "GlistActionAudio.h"
+#include "GlistLiftGate.h"
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
@@ -13,6 +14,12 @@
 #include "UObject/ConstructorHelpers.h"
 #include "EngineUtils.h"
 #include "Kismet/GameplayStatics.h"
+
+namespace
+{
+const FName CorridorLiftLeafTag(TEXT("GuardPatrol.LiftLeaf"));
+const FVector CorridorLiftTravel(0, 0, 290);
+}
 
 AGlistCellDoorControl::AGlistCellDoorControl()
 {
@@ -63,16 +70,32 @@ void AGlistCellDoorControl::BeginPlay()
                 Lamp->SetWorldLocation(Hit.ImpactPoint+Hit.ImpactNormal*.35f);
         }
     }
+    TSet<AActor*> ManagedLiftLeaves;
+    for (TActorIterator<AGlistLiftGate> It(GetWorld()); It; ++It)
+    {
+        bool bCorridorGate = false;
+        for (AActor* Leaf : It->Leaves)
+        {
+            if (!IsValid(Leaf) || !Leaf->ActorHasTag(CorridorLiftLeafTag)) continue;
+            ManagedLiftLeaves.Add(Leaf);
+            bCorridorGate = true;
+        }
+        if (bCorridorGate) CorridorLifts.Add(*It);
+    }
     for(TActorIterator<AActor> It(GetWorld());It;++It)
     {
         AActor* A=*It;
-        if(A->ActorHasTag(TEXT("CellRelease.Moving")))
+        const bool bLiftLeaf = A->ActorHasTag(CorridorLiftLeafTag);
+        const bool bDirectLift = bLiftLeaf && !ManagedLiftLeaves.Contains(A);
+        if (bDirectLift || (!bLiftLeaf && A->ActorHasTag(TEXT("CellRelease.Moving"))))
         {
-            Parts.Add({A,A->GetActorLocation()});
+            // Some saved layouts contain the corridor leaves without a separate lift actor.
+            Parts.Add({A,A->GetActorLocation(), bDirectLift ? CorridorLiftTravel : Travel});
             TInlineComponentArray<UPrimitiveComponent*> Components(A);
             for(auto* C:Components) C->SetMobility(EComponentMobility::Movable);
         }
-        if(A->ActorHasTag(TEXT("CellRelease.Collision"))) Passages.Add(A->GetComponentsBoundingBox(false));
+        if (bDirectLift || (!bLiftLeaf && A->ActorHasTag(TEXT("CellRelease.Collision"))))
+            Passages.Add(A->GetComponentsBoundingBox(false));
         if(A->ActorHasTag(TEXT("CellRelease.Help"))) HelpLabels.Add(A);
         if(A->ActorHasTag(TEXT("CellRelease.Status"))) StatusLabels.Add(A);
     }
@@ -111,6 +134,8 @@ bool AGlistCellDoorControl::CanInteract(const ACharacter* Character) const
 }
 bool AGlistCellDoorControl::IsPassageOccupied() const
 {
+    for (const auto& Lift : CorridorLifts)
+        if (const auto* Gate = Lift.Get(); Gate && Gate->Occupied()) return true;
     for(TActorIterator<ACharacter> It(GetWorld());It;++It)
     {
         if(It->IsActorBeingDestroyed()||!It->GetCapsuleComponent()->IsCollisionEnabled()) continue;
@@ -137,6 +162,8 @@ void AGlistCellDoorControl::StartMotion(float Goal)
     if(FMath::Abs(Goal-Progress)>.01f)MulticastMotionSound();
     Motion.From=Progress; Motion.To=Goal; Motion.StartTime=ServerTime();
     Motion.Phase=Goal>Progress?ECellDoorPhase::Opening:ECellDoorPhase::Closing;
+    for (const auto& Lift : CorridorLifts)
+        if (auto* Gate = Lift.Get()) Gate->SetOpen(Goal > .5f);
     ForceNetUpdate(); UpdateText(true);
     UE_LOG(LogTemp,Display,TEXT("GLIST_CELL_CONTROL_%s"),Goal>.5f?TEXT("OPENING"):TEXT("CLOSING"));
 }
@@ -153,7 +180,7 @@ bool AGlistCellDoorControl::OpenForGuard(ACharacter* Guard)
 void AGlistCellDoorControl::ApplyMotion()
 {
     const float P=GetProgress(); const float Smooth=P*P*(3.f-2.f*P);
-    for(const FPart& Part:Parts) if(AActor* A=Part.Actor.Get()) A->SetActorLocation(Part.Closed+Travel*Smooth,false,nullptr,ETeleportType::TeleportPhysics);
+    for(const FPart& Part:Parts) if(AActor* A=Part.Actor.Get()) A->SetActorLocation(Part.Closed+Part.Travel*Smooth,false,nullptr,ETeleportType::TeleportPhysics);
 }
 void AGlistCellDoorControl::UpdateIndicators()
 {
