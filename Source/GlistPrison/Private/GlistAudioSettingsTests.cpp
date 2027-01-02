@@ -61,25 +61,34 @@ bool FGlistAudioMixerTest::RunTest(const FString&)
  const float OriginalMusic=S->MusicVolume,OriginalEffects=S->EffectsVolume;
  auto* Music=S->GetMusicSoundClass();
  auto* Effects=LoadObject<USoundClass>(nullptr,TEXT("/Game/Prison/Audio/Settings/SC_Effects.SC_Effects"));
- auto Check=[this,Device,Music,Effects](float ExpectedMusic,float ExpectedEffects)
+ auto* Outdoor=LoadObject<USoundClass>(nullptr,TEXT("/Game/Prison/Audio/Ambience/SC_ForestOutdoor.SC_ForestOutdoor"));
+ if(!TestNotNull(TEXT("Outdoor ambience sound class"),Outdoor))return false;
+ TestNull(TEXT("Outdoor ambience has its own mixer gain"),Outdoor->ParentClass.Get());
+ auto Check=[this,Device,Music,Effects,Outdoor](float ExpectedMusic,float ExpectedEffects,float ExpectedOutdoor)
  {
-  FVector2D Volume(-1,-1);
-  FAudioThread::RunCommandOnAudioThread([Device,Music,Effects,&Volume]() mutable {
+  FVector Volume(-1,-1,-1);
+  FAudioThread::RunCommandOnAudioThread([Device,Music,Effects,Outdoor,&Volume]() mutable {
    if(auto* P=Device->GetSoundClassCurrentProperties(Music))Volume.X=P->Volume;
    if(auto* P=Device->GetSoundClassCurrentProperties(Effects))Volume.Y=P->Volume;
+   if(auto* P=Device->GetSoundClassCurrentProperties(Outdoor))Volume.Z=P->Volume;
   });
   FAudioCommandFence Fence;Fence.BeginFence();Fence.Wait();
   TestTrue(FString::Printf(TEXT("Music mix gain %.3f (actual %.3f)"),ExpectedMusic,Volume.X),FMath::IsNearlyEqual(float(Volume.X),ExpectedMusic,.02f));
   TestTrue(FString::Printf(TEXT("Effects mix gain %.3f (actual %.3f)"),ExpectedEffects,Volume.Y),FMath::IsNearlyEqual(float(Volume.Y),ExpectedEffects,.02f));
+  TestTrue(FString::Printf(TEXT("Outdoor mix gain %.3f (actual %.3f)"),ExpectedOutdoor,Volume.Z),FMath::IsNearlyEqual(float(Volume.Z),ExpectedOutdoor,.02f));
  };
  S->MusicVolume=0;S->EffectsVolume=.6f;S->ApplyAudio(World);
  ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(.4f));
  ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([Check,S,World](){
-  Check(0,2);S->MusicVolume=1;S->EffectsVolume=0;S->ApplyAudio(World);return true;
+  Check(0,.6f,.51f);S->MusicVolume=1;S->EffectsVolume=0;S->ApplyAudio(World);return true;
+ }));
+ ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(.4f));
+ ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([Check,S,World](){
+  Check(1,0,0);S->EffectsVolume=1;S->ApplyAudio(World);return true;
  }));
  ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(.4f));
  ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([Check,S,World,OriginalMusic,OriginalEffects](){
-  Check(1.f/.3f,0);S->MusicVolume=OriginalMusic;S->EffectsVolume=OriginalEffects;S->ApplyAudio(World);return true;
+  Check(1,1,.85f);S->MusicVolume=OriginalMusic;S->EffectsVolume=OriginalEffects;S->ApplyAudio(World);return true;
  }));
  return true;
 }
@@ -108,7 +117,8 @@ bool FGlistAudioMenuTest::RunTest(const FString&)
  TestTrue(TEXT("Effects change independently"),FMath::IsNearlyEqual(S->EffectsVolume,.31f));
  S->EffectsVolume=0;Key(EKeys::Left);TestEqual(TEXT("Effects mute"),S->EffectsVolume,0.f);
  S->EffectsVolume=1;Key(EKeys::Right);TestEqual(TEXT("Effects maximum"),S->EffectsVolume,1.f);
- Key(EKeys::R);TestEqual(TEXT("Audio reset music"),S->MusicVolume,.3f);TestEqual(TEXT("Audio reset effects"),S->EffectsVolume,.3f);
+ S->EffectsVolume=.42f;
+ Key(EKeys::R);TestEqual(TEXT("Audio reset music"),S->MusicVolume,1.f);TestEqual(TEXT("Audio reset effects"),S->EffectsVolume,1.f);
  TestEqual(TEXT("Audio reset preserves gameplay FOV"),S->FieldOfView,FOV);
  Key(EKeys::Escape);TestTrue(TEXT("Escape returns to pause"),Back);
  if(FParse::Param(FCommandLine::Get(),TEXT("GlistAudioPreview")))

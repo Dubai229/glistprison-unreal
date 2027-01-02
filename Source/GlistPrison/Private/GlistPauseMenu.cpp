@@ -5,6 +5,7 @@
 #include "GlistCharacter.h"
 #include "GlistSettingsPanel.h"
 #include "GlistGameplaySettings.h"
+#include "GlistLocalization.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/Texture2D.h"
@@ -48,38 +49,48 @@ class SPauseArtwork final : public SLeafWidget
 {
 public:
  SLATE_BEGIN_ARGS(SPauseArtwork){} SLATE_END_ARGS()
- void Construct(const FArguments&,const TArray<FSlateBrush>& InBrushes)
+ void Construct(const FArguments&,const FSlateBrush& InHighlight)
  {
-  Brushes=InBrushes;
+  Highlight=InHighlight;
   SetVisibility(EVisibility::HitTestInvisible);
  }
  int32 Selected=0;
  virtual FVector2D ComputeDesiredSize(float) const override{return FVector2D(1672,941);}
  virtual int32 OnPaint(const FPaintArgs&,const FGeometry& G,const FSlateRect&,FSlateWindowElementList& Draw,int32 L,const FWidgetStyle& Style,bool) const override
  {
-  auto Box=[&](int32 B,float XPos,float YPos,float W,float H)
-  {FSlateDrawElement::MakeBox(Draw,L+1,G.ToPaintGeometry(FVector2D(W,H),FSlateLayoutTransform(FVector2D(XPos,YPos))),&Brushes[B],ESlateDrawEffect::None,Style.GetColorAndOpacityTint());};
-  Box(0,110,207,122,40);Box(1,106,297+57*Selected,490,49);
-  const float Width[]={98,70,110,156};
-  for(int32 R=0;R<4;++R)Box(2+R,127,308+57*R,Width[R],32);
-  Box(6,104,820,400,52);return L+2;
+  const FLinearColor Tint=Style.GetColorAndOpacityTint();
+  const FLinearColor Ink(.60f,.57f,.50f);
+  FSlateDrawElement::MakeBox(Draw,L+1,G.ToPaintGeometry(FVector2D(490,49),FSlateLayoutTransform(FVector2D(106,297+57*Selected))),
+    &Highlight,ESlateDrawEffect::None,Tint);
+  auto Text=[&](FVector2D Position,const FString& Label,int32 Size,const FLinearColor& Color)
+  {
+   FSlateDrawElement::MakeText(Draw,L+2,G.ToPaintGeometry(FVector2D(490,40),FSlateLayoutTransform(Position)),
+    Label,FCoreStyle::GetDefaultFontStyle("Regular",Size),ESlateDrawEffect::None,Color*Tint);
+  };
+  Text({110,202},GlistText(TEXT("PAUSE")),32,Ink);
+  const TCHAR* Labels[]={TEXT("Resume"),TEXT("Team"),TEXT("Settings"),TEXT("Exit to Lobby")};
+  for(int32 R=0;R<UE_ARRAY_COUNT(Labels);++R)
+   Text({127,306.+57*R},GlistText(Labels[R]),21,Selected==R?FLinearColor(.01f,.009f,.006f):Ink);
+  FSlateDrawElement::MakeLines(Draw,L+1,G.ToPaintGeometry(),TArray<FVector2D>{{105,822},{438,822}},ESlateDrawEffect::None,Ink*Tint,true,1.f);
+  Text({105,841},FString(TEXT("Esc  "))+GlistText(TEXT("Back"))+TEXT("    |    Enter  ")+GlistText(TEXT("Select")),15,Ink);
+  return L+2;
  }
-private:TArray<FSlateBrush> Brushes;
+private:FSlateBrush Highlight;
 };
 
 class SGlistPauseMenu final : public SCompoundWidget
 {
 public:
  SLATE_BEGIN_ARGS(SGlistPauseMenu){} SLATE_END_ARGS()
- void Construct(const FArguments&,AGlistCharacter* User,const TArray<FSlateBrush>& Brushes,UTexture2D* Texture,const TArray<TObjectPtr<UMaterialInstanceDynamic>>& Materials,TSharedRef<SWidget> Settings)
+ void Construct(const FArguments&,AGlistCharacter* User,const FSlateBrush& Highlight,UTexture2D* Texture,TSharedRef<SWidget> Settings)
  {
-  Owner=User;MIDs=Materials;SetRenderOpacity(0);
+  Owner=User;SetRenderOpacity(0);
   ButtonStyle=FButtonStyle().SetNormal(FSlateNoResource()).SetHovered(FSlateNoResource()).SetPressed(FSlateNoResource());
   auto Canvas=SNew(SConstraintCanvas);
   for(int32 R=0;R<4;++R)Canvas->AddSlot().Anchors(FAnchors(0,0)).Alignment(FVector2D::ZeroVector).Offset(FMargin(106,297+57*R,490,49))
    [SNew(SButton).ButtonStyle(&ButtonStyle).IsFocusable(false).ContentPadding(0)
     .OnHovered_Lambda([this,R]{Select(R);}).OnClicked_Lambda([this,R]{Select(R);Activate();return FReply::Handled();})];
-  PauseView=SNew(SOverlay)+SOverlay::Slot()[SAssignNew(Artwork,SPauseArtwork,Brushes)]+SOverlay::Slot()[Canvas];
+  PauseView=SNew(SOverlay)+SOverlay::Slot()[SAssignNew(Artwork,SPauseArtwork,Highlight)]+SOverlay::Slot()[Canvas];
   SettingsView=Settings;SettingsView->SetVisibility(EVisibility::Collapsed);
   ChildSlot[SNew(SOverlay)
    +SOverlay::Slot()[SAssignNew(Blur,SBackgroundBlur).BlurStrength(0)]
@@ -126,9 +137,8 @@ private:
  void Select(int32 Row)
  {
   if(bClosing)return;Selected=Row;Artwork->Selected=Row;Artwork->Invalidate(EInvalidateWidgetReason::Paint);
-  for(int32 R=0;R<4;++R)MIDs[2+R]->SetVectorParameterValue(TEXT("Ink"),R==Row?FLinearColor(.004f,.004f,.003f,1):FLinearColor(.48f,.46f,.41f,1));
  }
- TWeakObjectPtr<AGlistCharacter> Owner;TArray<TObjectPtr<UMaterialInstanceDynamic>> MIDs;
+ TWeakObjectPtr<AGlistCharacter> Owner;
  TSharedPtr<SPauseArtwork> Artwork;TSharedPtr<SBackgroundBlur> Blur;FButtonStyle ButtonStyle;
  TSharedPtr<SWidget> PauseView,SettingsView;
  TSharedPtr<SImage> Dim;
@@ -142,19 +152,15 @@ void AGlistCharacter::TogglePauseMenu()
  auto* PC=Cast<APlayerController>(Controller);
  if(!PC||!PC->IsLocalController()||!PC->GetLocalPlayer()||!PauseArtworkMaterial||!PauseArtworkTexture)return;
  auto* Viewport=GetWorld()->GetGameViewport();if(!Viewport)return;
- CloseGateKeypad();PauseArtworkMIDs.Reset();TArray<FSlateBrush> Brushes;
- auto Add=[&](float X,float Y,float W,float H,float Mode)
- {
-  auto* MID=UMaterialInstanceDynamic::Create(PauseArtworkMaterial,this);PauseArtworkMIDs.Add(MID);
-  MID->SetVectorParameterValue(TEXT("Rect"),FLinearColor(X/1672,Y/941,W/1672,H/941));
-  MID->SetScalarParameterValue(TEXT("Mode"),Mode);MID->SetVectorParameterValue(TEXT("Ink"),FLinearColor(.48f,.46f,.41f,1));
-  FSlateBrush Brush;Brush.SetResourceObject(MID);Brush.DrawAs=ESlateBrushDrawType::Image;Brush.ImageSize=FVector2D(W,H);Brushes.Add(Brush);
- };
- Add(110,207,122,40,0);Add(106,297,490,49,2);
- Add(127,308,98,32,1);Add(127,365,70,32,0);Add(127,422,110,32,0);Add(127,479,156,32,0);Add(104,820,400,52,3);
- auto Settings=MakeGlistSettingsPanel(this,SettingsArtworkTexture,PauseArtworkMaterial,Brushes[1],PauseArtworkMIDs,
+ CloseGateKeypad();PauseArtworkMIDs.Reset();
+ auto* MID=UMaterialInstanceDynamic::Create(PauseArtworkMaterial,this);PauseArtworkMIDs.Add(MID);
+ MID->SetVectorParameterValue(TEXT("Rect"),FLinearColor(106.f/1672,297.f/941,490.f/1672,49.f/941));
+ MID->SetScalarParameterValue(TEXT("Mode"),2);
+ FSlateBrush Highlight;Highlight.SetResourceObject(MID);Highlight.DrawAs=ESlateBrushDrawType::Image;
+ Highlight.ImageSize=FVector2D(490,49);
+ auto Settings=MakeGlistSettingsPanel(this,SettingsArtworkTexture,PauseArtworkMaterial,Highlight,PauseArtworkMIDs,
   FSimpleDelegate::CreateWeakLambda(this,[this]{TogglePauseMenu();}));
- PauseMenuWidget=SNew(SGlistPauseMenu,this,Brushes,PauseArtworkTexture.Get(),PauseArtworkMIDs,Settings);
+ PauseMenuWidget=SNew(SGlistPauseMenu,this,Highlight,PauseArtworkTexture.Get(),Settings);
  Viewport->AddViewportWidgetForPlayer(PC->GetLocalPlayer(),PauseMenuWidget.ToSharedRef(),200);
  if (PauseMenuMusic)
     {

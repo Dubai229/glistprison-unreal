@@ -1,4 +1,5 @@
 #include "GlistControlsHUD.h"
+#include "GlistLocalization.h"
 #include "GlistCharacter.h"
 #include "GlistGameplaySettings.h"
 #include "Engine/Canvas.h"
@@ -221,18 +222,18 @@ public:
             [SNew(SBox).WidthOverride(4).HeightOverride(24)[SNew(SBorder).BorderImage(&AccentBrush)]]
             +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0,0,7,0)[SNew(SControllerGlyph)]
             +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
-            [SNew(STextBlock).Text(FText::FromString(TEXT("Управление"))).Font(FCoreStyle::GetDefaultFontStyle("Bold",16)).ColorAndOpacity(Ink)]
+            [SNew(STextBlock).Text_Lambda([]{return GlistLabel(TEXT("Controls"));}).Font(FCoreStyle::GetDefaultFontStyle("Bold",16)).ColorAndOpacity(Ink)]
         ];
-        AddRow(Rows,{TEXT("W"),TEXT("A"),TEXT("S"),TEXT("D")},TEXT("Движение"));
-        AddRow(Rows,{TEXT("Shift")},TEXT("Бег"));
-        AddRow(Rows,{TEXT("Ctrl")},TEXT("Присесть"),false);
-        AddRow(Rows,{TEXT("Space")},TEXT("Прыжок"));
-        AddRow(Rows,{TEXT("E")},TEXT("Взаимодействие"));
-        AddRow(Rows,{TEXT("Q")},TEXT("Бросить"),false);
-        AddRow(Rows,{TEXT("V")},TEXT("Сменить вид"));
-        AddRow(Rows,{TEXT("1"),TEXT("2"),TEXT("3")},TEXT("Сменить персонажа"));
-        AddRow(Rows,{TEXT("ЛКМ")},TEXT("Удар (№ 3)"));
-        AddRow(Rows,{TEXT("Tab")},TEXT("Задания"),false);
+        AddRow(Rows,{TEXT("W"),TEXT("A"),TEXT("S"),TEXT("D")},TEXT("Move"));
+        AddRow(Rows,{TEXT("Shift")},TEXT("Sprint"));
+        AddRow(Rows,{TEXT("Ctrl")},TEXT("Crouch"),false);
+        AddRow(Rows,{TEXT("Space")},TEXT("Jump"));
+        AddRow(Rows,{TEXT("E")},TEXT("Interact"));
+        AddRow(Rows,{TEXT("Q")},TEXT("Drop"),false);
+        AddRow(Rows,{TEXT("V")},TEXT("Change view"));
+        AddRow(Rows,{TEXT("1"),TEXT("2"),TEXT("3")},TEXT("Switch character"));
+        AddRow(Rows,{TEXT("LMB")},TEXT("Attack (#3)"));
+        AddRow(Rows,{TEXT("Tab")},TEXT("Objectives"),false);
         ChildSlot
         [SNew(SOverlay)
             +SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Center).Padding(28,0,0,0)
@@ -260,10 +261,10 @@ private:
     float Progress=1.f;
     TSharedRef<SWidget> Key(const FString& Label,bool Active)
     {
-        const float Width=Label.Len()==1?20.f:(Label==TEXT("Space")?53.f:44.f);
+        const float Width=Label.Len()==1?20.f:(Label==TEXT("Space")?66.f:54.f);
         return SNew(SBox).WidthOverride(Width).HeightOverride(23)
         [SNew(SBorder).BorderImage(&KeyBrush).Padding(0).HAlign(HAlign_Center).VAlign(VAlign_Center)
-            [SNew(STextBlock).Text(FText::FromString(Label)).Font(FCoreStyle::GetDefaultFontStyle("Regular",11)).ColorAndOpacity(Active?Ink:Muted)]];
+            [SNew(STextBlock).Text_Lambda([Label]{return GlistLabel(*Label);}).Font(FCoreStyle::GetDefaultFontStyle("Regular",11)).ColorAndOpacity(Active?Ink:Muted)]];
     }
     void AddRow(TSharedRef<SVerticalBox> Rows,std::initializer_list<const TCHAR*> Keys,const TCHAR* Label,bool Active=true)
     {
@@ -274,7 +275,7 @@ private:
             [SNew(SHorizontalBox)
                 +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[SNew(SBox).WidthOverride(99)[KeyGroup]]
                 +SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)
-                [SNew(STextBlock).Text(FText::FromString(Label)).Font(FCoreStyle::GetDefaultFontStyle("Regular",13)).ColorAndOpacity(Active?FLinearColor(.71f,.71f,.68f,1):Muted)]]];
+                [SNew(STextBlock).Text_Lambda([Label]{return GlistLabel(Label);}).Font(FCoreStyle::GetDefaultFontStyle("Regular",13)).ColorAndOpacity(Active?FLinearColor(.71f,.71f,.68f,1):Muted)]]];
     }
     void Animate(float Value)
     {

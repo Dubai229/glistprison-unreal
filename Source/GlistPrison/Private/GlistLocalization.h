@@ -1,6 +1,9 @@
 #pragma once
-#include "GlistGameplaySettings.h"
-inline FString GlistText(const TCHAR* English,const TCHAR* Russian)
+#include "CoreMinimal.h"
+
+FString GlistText(const TCHAR* English);
+
+inline FText GlistLabel(const TCHAR* English)
 {
-    return UGlistGameplaySettings::Get()->Language==0?Russian:English;
+    return FText::FromString(GlistText(English));
 }

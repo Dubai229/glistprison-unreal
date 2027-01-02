@@ -3,9 +3,11 @@
 #include "GameFramework/Character.h"
 #include "GlistCharacter.generated.h"
 class UCameraComponent;
+class ACameraActor;
 class USpringArmComponent;
 class AGlistCellDoorControl;
 class AGlistCodeGate;
+class AGlistSafe;
 class AGlistPullUpBar;
 class SWidget;
 class USoundBase;
@@ -91,6 +93,11 @@ public:
     void ReleasePullUpBar();
     UFUNCTION(Server,Reliable) void ServerSetDayNightDebugAcceleration(bool bHeld);
     void OpenGateKeypad(AGlistCodeGate* Gate);
+    void OpenSafeDial(AGlistSafe& Safe);
+    UFUNCTION(Server, Unreliable) void ServerTurnSafeDial(AGlistSafe* Safe, int32 Direction);
+    void OpenWallSafeKeypad(AGlistSafe& Safe);
+    UFUNCTION(Server, Reliable) void ServerSubmitWallSafeCode(AGlistSafe* Safe, const FString& Code);
+    UFUNCTION(Client, Reliable) void ClientWallSafeCodeResult(AGlistSafe* Safe, int32 Result);
     void CloseGateKeypad();
     void SubmitGateCode(AGlistCodeGate* Gate,const FString& Code);
     bool IsGateKeypadOpen() const { return GateKeypadWidget.IsValid(); }
@@ -126,6 +133,11 @@ protected:
     float StandingCameraZ=66.f,StandingBoomZ=55.f;
     TSharedPtr<SWidget> GateKeypadWidget;
     TWeakObjectPtr<AGlistCodeGate> ActiveCodeGate;
+    TWeakObjectPtr<AGlistSafe> ActiveDialSafe;
+    TWeakObjectPtr<AGlistSafe> ActiveWallSafe;
+    TWeakObjectPtr<ACameraActor> SafeDialCamera;
+    TWeakObjectPtr<AActor> SafePreviousViewTarget;
+    void UpdateSafeDialMode();
     FTimerHandle GateUICloseTimer;
     void UpdateFootsteps(float Dt);
     void PlayMovementSound(FName Name,const FVector& Position,float Volume);

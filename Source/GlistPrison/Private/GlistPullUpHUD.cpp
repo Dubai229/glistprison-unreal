@@ -78,7 +78,7 @@ public:
 
         const FLinearColor Corners = FMath::Lerp(White.CopyWithNewOpacity(.82f), Amber, Confirmation);
         const auto Measure = FSlateApplication::Get().GetRenderer()->GetFontMeasureService();
-        const FString Count = FString::Printf(TEXT("%s  %d"), *GlistText(TEXT("Repetitions"),TEXT("Повторы")), Reps);
+        const FString Count = FString::Printf(TEXT("%s  %d"), *GlistText(TEXT("Repetitions")), Reps);
         const auto CountFont = FCoreStyle::GetDefaultFontStyle(TEXT("Bold"), 17);
         const FVector2D CountSize = Measure->Measure(Count, CountFont);
         const FVector2D CountPos(163. - CountSize.X * .5, 0);
@@ -97,7 +97,7 @@ public:
         const float KX=174.f;
         Path({{KX+40,15+Drop},{KX+119,15+Drop},{KX+128,23+Drop},{KX+128,44+Drop},
             {KX+119,52+Drop},{KX+40,52+Drop},{KX+31,44+Drop},{KX+31,23+Drop},{KX+40,15+Drop}},KeyColor,2.7f*Pulse);
-        const FString KeyLabel = TEXT("SPACE");
+        const FString KeyLabel = GlistText(TEXT("Space")).ToUpper();
         const auto Font = FCoreStyle::GetDefaultFontStyle(TEXT("Bold"), 18);
         const FVector2D LabelSize = Measure->Measure(KeyLabel, Font);
         const FVector2D LabelPos = FVector2D(KX+79.5, 59.5 + Drop) - LabelSize * .5;

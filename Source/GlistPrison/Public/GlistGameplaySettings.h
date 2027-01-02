@@ -16,8 +16,9 @@ public:
  void ResetAudio();
  void ApplyAudio(const UObject* WorldContext);
  USoundClass* GetMusicSoundClass();
- UPROPERTY(Config) float MusicVolume=.3f;
- UPROPERTY(Config) float EffectsVolume=.3f;
+ UPROPERTY(Config) float MusicVolume=1.f;
+ UPROPERTY(Config) float EffectsVolume=1.f;
+ UPROPERTY(Config) int32 AudioPreferenceVersion=0;
  UPROPERTY(Config) int32 Language=1;
  UPROPERTY(Config) bool bSubtitles=true;
  UPROPERTY(Config) int32 SubtitleSize=1;
@@ -30,5 +31,6 @@ public:
 private:
  UPROPERTY(Transient) TObjectPtr<USoundClass> MusicClass;
  UPROPERTY(Transient) TObjectPtr<USoundClass> EffectsClass;
+ UPROPERTY(Transient) TObjectPtr<USoundClass> OutdoorAmbienceClass;
  UPROPERTY(Transient) TObjectPtr<USoundMix> AudioMix;
 };

@@ -51,24 +51,27 @@ public:
    auto Icon=Glyph.Brush;Icon.SetUVRegion(FBox2f(FVector2f(0,0),FVector2f(35.f/Glyph.Size.X,1)));
    Box(Icon,Glyph.Position,{35,Glyph.Size.Y},FLinearColor::White);
   }
-  auto Text=[&](FVector2D P,const TCHAR* EN,const TCHAR* RU,int32 Size,FLinearColor C=SettingsInk)
-  {FSlateDrawElement::MakeText(Draw,L+2,G.ToPaintGeometry(FVector2D(900,40),FSlateLayoutTransform(P)),GlistText(EN,RU),FCoreStyle::GetDefaultFontStyle("Regular",Size),ESlateDrawEffect::None,C*Tint);};
-  Text({110,111},TEXT("SETTINGS"),TEXT("НАСТРОЙКИ"),28);
+  auto Text=[&](FVector2D P,const TCHAR* EN,int32 Size,FLinearColor C=SettingsInk)
+  {FSlateDrawElement::MakeText(Draw,L+2,G.ToPaintGeometry(FVector2D(900,40),FSlateLayoutTransform(P)),GlistText(EN),FCoreStyle::GetDefaultFontStyle("Regular",Size),ESlateDrawEffect::None,C*Tint);};
+  Text({110,111},TEXT("SETTINGS"),28);
   const TCHAR* TabsEN[]={TEXT("Gameplay"),TEXT("Audio"),TEXT("Controls"),TEXT("Graphics")};
-  const TCHAR* TabsRU[]={TEXT("Игра"),TEXT("Звук"),TEXT("Управление"),TEXT("Графика")};
-  for(int32 I=0;I<4;++I)Text({174,222.+58*I},TabsEN[I],TabsRU[I],21,I==Page?FLinearColor(.01f,.01f,.008f,1):SettingsInk);
+  for(int32 I=0;I<4;++I)Text({174,222.+58*I},TabsEN[I],21,I==Page?FLinearColor(.01f,.01f,.008f,1):SettingsInk);
   if(Page==0)
   {
-   Text({497,118},TEXT("GAMEPLAY"),TEXT("ИГРА"),26);
-   Text({498,201},TEXT("GENERAL"),TEXT("ОБЩИЕ"),14);
-   Text({498,430},TEXT("HUD"),TEXT("ИНТЕРФЕЙС"),14);
-   Text({498,579},TEXT("CAMERA"),TEXT("КАМЕРА"),14);
+   Text({497,118},TEXT("GAMEPLAY"),26);
+   Text({498,201},TEXT("GENERAL"),14);
+   Text({498,430},TEXT("HUD"),14);
+   Text({498,579},TEXT("CAMERA"),14);
    const TCHAR* EN[]={TEXT("Language"),TEXT("Subtitles"),TEXT("Subtitles size"),TEXT("Show tutorials"),TEXT("HUD visibility"),TEXT("Crosshair"),TEXT("Field of view"),TEXT("Camera shake")};
-   const TCHAR* RU[]={TEXT("Язык"),TEXT("Субтитры"),TEXT("Размер субтитров"),TEXT("Подсказки"),TEXT("Показывать интерфейс"),TEXT("Прицел"),TEXT("Угол обзора"),TEXT("Тряска камеры")};
-   for(int32 I=0;I<8;++I)Text({512,RowY[I]+5},EN[I],RU[I],18);
+   for(int32 I=0;I<8;++I)Text({512,RowY[I]+5},EN[I],18);
   }
-  Text({110,848},TEXT("Esc  Back"),TEXT("Esc  Назад"),16);
-  Text({247,848},TEXT("R  Reset to default"),TEXT("R  По умолчанию"),16);
+  auto Shortcut = [&](FVector2D Position, const TCHAR* Key, const TCHAR* Label)
+  {
+   FSlateDrawElement::MakeText(Draw,L+2,G.ToPaintGeometry(FVector2D(240,40),FSlateLayoutTransform(Position)),
+    FString(Key)+GlistText(Label),FCoreStyle::GetDefaultFontStyle("Regular",16),ESlateDrawEffect::None,SettingsInk*Tint);
+  };
+  Shortcut({110,848},TEXT("Esc  "),TEXT("Back"));
+  Shortcut({257,848},TEXT("R  "),TEXT("Reset to default"));
   auto Line=[&](FVector2D A,FVector2D B,float Opacity,float Thickness=1.f)
   {FSlateDrawElement::MakeLines(Draw,L+1,G.ToPaintGeometry(),{A,B},ESlateDrawEffect::None,FLinearColor(.55f,.52f,.45f,Opacity)*Tint,true,Thickness);};
   Line({498,175},{1392,175},.8f);Line({110,830},{440,830},.35f);
@@ -92,6 +95,10 @@ public:
  {
   Owner=InOwner;Back=InBack;
   ButtonStyle=FButtonStyle().SetNormal(FSlateNoResource()).SetHovered(FSlateNoResource()).SetPressed(FSlateNoResource());
+  SaveStyle=FButtonStyle()
+   .SetNormal(FSlateRoundedBoxBrush(FLinearColor(.073f,.048f,.018f,.95f),5.f,FLinearColor(.55f,.34f,.13f),1.f))
+   .SetHovered(FSlateRoundedBoxBrush(FLinearColor(.13f,.079f,.026f,.98f),5.f,FLinearColor(.82f,.52f,.18f),1.f))
+   .SetPressed(FSlateRoundedBoxBrush(FLinearColor(.17f,.11f,.039f),5.f,FLinearColor(.91f,.65f,.29f),1.f));
   const FSlateRoundedBoxBrush Bar(FLinearColor(.19f,.18f,.155f,1),2.5f);
   const FSlateRoundedBoxBrush Thumb(FLinearColor(.73f,.69f,.59f,1),2.f,FLinearColor(.11f,.10f,.08f,1),1.f);
   SliderStyle=FSliderStyle().SetNormalBarImage(Bar).SetHoveredBarImage(Bar).SetDisabledBarImage(Bar)
@@ -124,9 +131,7 @@ public:
    .Font(FCoreStyle::GetDefaultFontStyle("Regular",16)).ColorAndOpacity(SettingsInk).Justification(ETextJustify::Right).Visibility(EVisibility::HitTestInvisible));
   Canvas=AudioCanvas;
   auto Label=[&](float X,float Y,float W,const TCHAR* Text,int32 Size)
-  {Place(X,Y,W,34,SNew(STextBlock).Text_Lambda([Text]{
-    const TMap<FString,FString> RU={{TEXT("AUDIO"),TEXT("ЗВУК")},{TEXT("VOLUME"),TEXT("ГРОМКОСТЬ")},{TEXT("Music"),TEXT("Музыка")},{TEXT("Sound effects"),TEXT("Звуковые эффекты")},{TEXT("Footsteps, keypad and interaction sounds"),TEXT("Шаги, предметы и взаимодействия")}};
-    const FString* Translation=RU.Find(Text);return FText::FromString(UGlistGameplaySettings::Get()->Language==0&&Translation?*Translation:FString(Text));}).Font(FCoreStyle::GetDefaultFontStyle("Regular",Size))
+  {Place(X,Y,W,34,SNew(STextBlock).Text_Lambda([Text]{return GlistLabel(Text);}).Font(FCoreStyle::GetDefaultFontStyle("Regular",Size))
    .ColorAndOpacity(SettingsInk).Visibility(EVisibility::HitTestInvisible));};
   Label(497,118,300,TEXT("AUDIO"),24);
   Label(498,201,300,TEXT("VOLUME"),13);
@@ -146,8 +151,14 @@ public:
   Canvas=CommonCanvas;
   for(int32 Tab=0;Tab<4;++Tab)Place(110,213+58*Tab,330,53,Button([this,Tab]{if(Tab<2)ShowPage(Tab);},
    [this]{Artwork->Selected=-1;Artwork->Invalidate(EInvalidateWidgetReason::Paint);}));
-  Place(110,843,106,38,Button([this]{Back.ExecuteIfBound();},[]{}));
-  Place(247,843,200,38,Button([this]{Reset();},[]{}));
+  Place(110,843,130,38,Button([this]{Back.ExecuteIfBound();},[]{}));
+  Place(257,843,218,38,Button([this]{Reset();},[]{}));
+  Place(1112,831,280,48,SNew(SButton).ButtonStyle(&SaveStyle).IsFocusable(false)
+   .HAlign(HAlign_Center).VAlign(VAlign_Center)
+   .OnClicked_Lambda([this]{Apply(true);return FReply::Handled();})
+   [SNew(STextBlock).Text_Lambda([]{return GlistLabel(TEXT("Save settings"));})
+    .Font(FCoreStyle::GetDefaultFontStyle("Bold",16))
+    .ColorAndOpacity(FLinearColor(.92f,.77f,.53f))]);
   ChildSlot[SNew(SOverlay)+SOverlay::Slot()[SAssignNew(Artwork,SSettingsArtwork,Glyphs,Highlight)]
    +SOverlay::Slot()[GameplayCanvas]+SOverlay::Slot()[AudioCanvas]+SOverlay::Slot()[CommonCanvas]];
  }
@@ -184,9 +195,9 @@ private:
  {
   const auto* S=UGlistGameplaySettings::Get();
   static const TCHAR* Languages[]={TEXT("Русский"),TEXT("English"),TEXT("Français"),TEXT("Deutsch"),TEXT("Español"),TEXT("Polski"),TEXT("Українська")};
-  const FString Sizes[]={GlistText(TEXT("Small"),TEXT("Маленькие")),GlistText(TEXT("Medium"),TEXT("Средние")),GlistText(TEXT("Large"),TEXT("Большие"))};
-  auto Toggle=[](bool V){return V?GlistText(TEXT("On"),TEXT("Вкл.")):GlistText(TEXT("Off"),TEXT("Выкл."));};
-  switch(R){case 0:return Languages[S->Language];case 1:return Toggle(S->bSubtitles);case 2:return Sizes[S->SubtitleSize];
+  const TCHAR* Sizes[]={TEXT("Small"),TEXT("Medium"),TEXT("Large")};
+  auto Toggle=[](bool V){return GlistText(V?TEXT("On"):TEXT("Off"));};
+  switch(R){case 0:return Languages[S->Language];case 1:return Toggle(S->bSubtitles);case 2:return GlistText(Sizes[S->SubtitleSize]);
    case 3:return Toggle(S->bTutorials);case 4:return Toggle(S->bHUD);case 5:return Toggle(S->bCrosshair);
    case 7:return Toggle(S->bCameraShake);default:return FString();}
  }
@@ -199,10 +210,10 @@ private:
    case 6:S->FieldOfView=FMath::Clamp(S->FieldOfView+D,70.f,110.f);break;case 7:S->bCameraShake=!S->bCameraShake;break;default:return;}
   Apply(true);
  }
- void Apply(bool Save){if(Owner.IsValid())Owner->ApplyLocalGameplaySettings();if(Save)UGlistGameplaySettings::Get()->SaveConfig();}
+ void Apply(bool Save){Artwork->Invalidate(EInvalidateWidgetReason::Paint);if(Owner.IsValid())Owner->ApplyLocalGameplaySettings();if(Save)UGlistGameplaySettings::Get()->SaveConfig();}
  void Reset(){if(Page==1)UGlistGameplaySettings::Get()->ResetAudio();else UGlistGameplaySettings::Get()->ResetGameplay();Apply(false);}
  TWeakObjectPtr<AGlistCharacter> Owner;FSimpleDelegate Back;TSharedPtr<SSettingsArtwork> Artwork;
- FButtonStyle ButtonStyle;FSliderStyle SliderStyle;int32 Selected=0,Page=0;
+ FButtonStyle ButtonStyle,SaveStyle;FSliderStyle SliderStyle;int32 Selected=0,Page=0;
 };
 }
 
@@ -246,10 +257,14 @@ bool FGlistSettingsLanguageTest::RunTest(const FString&)
  const TGuardValue<int32> Restore(UGlistGameplaySettings::Get()->Language,0);
  auto Widget=MakeGlistSettingsPanel(User,Texture,Material,Highlight,Resources,FSimpleDelegate());
  FWidgetRenderer Renderer(false);
- for(int32 Language=0;Language<2;++Language)
+ const TCHAR* SafeTitles[]={TEXT("Код сейфа"),TEXT("Safe code"),TEXT("Code du coffre"),TEXT("Tresorcode"),
+  TEXT("Código de la caja"),TEXT("Kod sejfu"),TEXT("Код сейфа")};
+ for(int32 Language=0;Language<UE_ARRAY_COUNT(SafeTitles);++Language)
  {
   UGlistGameplaySettings::Get()->Language=Language;
-  TestEqual(TEXT("Live language selection"),GlistText(TEXT("Settings"),TEXT("Настройки")),Language==0?FString(TEXT("Настройки")):FString(TEXT("Settings")));
+  TestEqual(TEXT("Safe title follows the selected language"),GlistText(TEXT("Safe code")),FString(SafeTitles[Language]));
+  if(Language>1)continue;
+  TestEqual(TEXT("Live language selection"),GlistText(TEXT("Settings")),Language==0?FString(TEXT("Настройки")):FString(TEXT("Settings")));
   auto* Target=Renderer.DrawWidget(Widget,FVector2D(1672,941));TArray<FColor> Pixels;
   if(!TestTrue(TEXT("Settings render"),Target&&Target->GameThread_GetRenderTargetResource()->ReadPixels(Pixels)))return false;
   TArray64<uint8> PNG;FImageUtils::PNGCompressImageArray(1672,941,Pixels,PNG);

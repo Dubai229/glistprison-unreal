@@ -97,7 +97,7 @@ void AGlistBilliards::BeginPlay()
   auto* MID=UMaterialInstanceDynamic::Create(Material,this);MID->SetVectorParameterValue(TEXT("BallColor"),Part==Cue?FLinearColor(.32,.15,.035):FLinearColor(.7,.82,.67));Part->SetMaterial(0,MID);
  }
  Aim=FMath::RadiansToDegrees(FMath::Atan2(-Balls[0].Position.Y,-Balls[0].Position.X));
- Notice=GlistText(TEXT("American pool · eight-ball"),TEXT("Американский пул · восьмёрка"));
+ Notice=TEXT("American pool · eight-ball");
  UE_LOG(LogTemp,Display,TEXT("GLIST_POOL_READY balls=%d radius=%.2f cloth=%.1fx%.1f"),Balls.Num(),Radius,HalfSize.X*2,HalfSize.Y*2);
 }
 bool AGlistBilliards::CanPlay(AGlistCharacter* C) const
@@ -128,8 +128,8 @@ void AGlistBilliards::Play(AGlistCharacter* C)
  HUD=SNew(SOverlay)+SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(25,0,25,35)
  [SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(FLinearColor(.015,.02,.018,.88)).Padding(22)
  [SNew(SVerticalBox)+SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Text_Lambda([this]{return FText::FromString(Caption());}).Font(FCoreStyle::GetDefaultFontStyle("Bold",20)).ColorAndOpacity(FLinearColor(.92,.83,.57)).Justification(ETextJustify::Center)]
- +SVerticalBox::Slot().AutoHeight().Padding(0,9)[SNew(STextBlock).Text_Lambda([this]{return FText::FromString(Notice);}).Font(FCoreStyle::GetDefaultFontStyle("Regular",15)).ColorAndOpacity(FLinearColor(.95,.95,.9)).Justification(ETextJustify::Center)]
- +SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Text_Lambda([this]{return FText::FromString(Instructions());}).Font(FCoreStyle::GetDefaultFontStyle("Regular",13)).ColorAndOpacity(FLinearColor(.72,.76,.72)).Justification(ETextJustify::Center)]]];
+ +SVerticalBox::Slot().AutoHeight().Padding(0,9)[SNew(STextBlock).Text_Lambda([this]{return Notice ? GlistLabel(Notice) : FText::GetEmpty();}).Font(FCoreStyle::GetDefaultFontStyle("Regular",15)).ColorAndOpacity(FLinearColor(.95,.95,.9)).Justification(ETextJustify::Center)]
+ +SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Text_Lambda([this]{return FText::FromString(Instructions());}).Font(FCoreStyle::GetDefaultFontStyle("Regular",13)).ColorAndOpacity(FLinearColor(.72,.76,.72)).WrapTextAt(790.f).Justification(ETextJustify::Center)]]];
  if(GEngine&&GEngine->GameViewport)GEngine->GameViewport->AddViewportWidgetContent(HUD.ToSharedRef(),25);
 }
 void AGlistBilliards::Leave()
@@ -145,7 +145,7 @@ void AGlistBilliards::Restart()
 {
  for(auto& B:Balls){B.Position=B.Start;B.Velocity=FVector2D::ZeroVector;B.Pocketed=false;B.Sink=0;if(B.Visual.IsValid())B.Visual->SetVisibility(true,true);}
  Scores[0]=Scores[1]=Groups[0]=Groups[1]=0;Turn=0;Winner=-1;FirstContact=-1;bMoving=false;bBallInHand=false;bBreak=true;Accumulator=QuietTime=0;ShotPots.Reset();RailContacts.Reset();
- Notice=GlistText(TEXT("Your break. Hold the left mouse button to charge."),TEXT("Твой разбой. Зажми ЛКМ для силы удара."));
+ Notice=TEXT("Your break. Hold the left mouse button to charge.");
 }
 void AGlistBilliards::Look(float V){if(!bMoving&&Turn==0&&Winner<0&&!bBallInHand)Aim=FMath::UnwindDegrees(Aim+V*.35f);}
 void AGlistBilliards::AdjustPower(float V){if(!bMoving&&!bCharging&&Turn==0&&!bBallInHand)Power=FMath::Clamp(Power+V*.004f,.08f,1.f);}
@@ -153,7 +153,7 @@ void AGlistBilliards::PowerUp(){Power=FMath::Min(1.f,Power+.05f);}void AGlistBil
 void AGlistBilliards::BeginCharge(){if(!bMoving&&Turn==0&&Winner<0&&!bBallInHand){bCharging=true;Charge=0;}}
 void AGlistBilliards::ReleaseCharge()
 {
- if(bBallInHand){if(PlacementValid(Balls[0].Position)){bBallInHand=false;Notice=GlistText(TEXT("Aim your shot"),TEXT("Выбери направление удара"));}return;}
+ if(bBallInHand){if(PlacementValid(Balls[0].Position)){bBallInHand=false;Notice=TEXT("Aim your shot");}return;}
  if(Turn!=0)return;const float Strength=bCharging?FMath::Clamp(Charge,.08f,1.f):Power;bCharging=false;Strike(Aim,Strength);
 }
 void AGlistBilliards::PlaceForward(float V)
@@ -242,7 +242,7 @@ void AGlistBilliards::ResolveShot()
  {
   if(bBreak)
   {for(auto& B:Balls)if(B.Number==8){B.Sink=0;B.Position=B.Start;for(int32 I=0;I<60&&!PlacementValid(B.Position);++I)B.Position.X+=Radius*.35;B.Pocketed=false;}}
-  else{Winner=!bFoul&&Groups[Turn]!=0&&!HadOwn?Turn:1-Turn;Notice=Winner==0?GlistText(TEXT("You win! R — new game"),TEXT("Ты победил! R — новая игра")):GlistText(TEXT("Bot wins. R — new game"),TEXT("Бот победил. R — новая игра"));return;}
+  else{Winner=!bFoul&&Groups[Turn]!=0&&!HadOwn?Turn:1-Turn;Notice=Winner==0?TEXT("You win! R — new game"):TEXT("Bot wins. R — new game");return;}
  }
  bool KeepTurn=false;
  if(!bFoul)
@@ -255,7 +255,7 @@ void AGlistBilliards::ResolveShot()
  }
  bBreak=false;if(bFoul||!KeepTurn)Turn=1-Turn;
  if(Balls[0].Pocketed||bFoul){PutCueBack();bBallInHand=true;}
- Notice=bFoul?GlistText(TEXT("Foul — ball in hand"),TEXT("Фол — шар с руки")):Turn==0?GlistText(TEXT("Your turn"),TEXT("Твой ход")):GlistText(TEXT("Bot is aiming…"),TEXT("Бот прицеливается…"));
+ Notice=bFoul?TEXT("Foul — ball in hand"):Turn==0?TEXT("Your turn"):TEXT("Bot is aiming…");
  BotWait=.9f;
 }
 bool AGlistBilliards::ClearPath(const FVector2D& From,const FVector2D& To,int32 IgnoreA,int32 IgnoreB) const
@@ -327,11 +327,11 @@ void AGlistBilliards::UpdateVisuals(float Dt)
 }
 FString AGlistBilliards::Caption() const
 {
- auto Label=[&](int32 Side){return Groups[Side]==1?GlistText(TEXT("solids"),TEXT("сплошные")):Groups[Side]==2?GlistText(TEXT("stripes"),TEXT("полосатые")):GlistText(TEXT("open table"),TEXT("стол открыт"));};
- return FString::Printf(TEXT("%s (%s)  %d : %d  %s (%s)"),*GlistText(TEXT("YOU"),TEXT("ТЫ")),*Label(0),Scores[0],Scores[1],*GlistText(TEXT("BOT"),TEXT("БОТ")),*Label(1));
+ auto Label=[&](int32 Side){return Groups[Side]==1?GlistText(TEXT("solids")):Groups[Side]==2?GlistText(TEXT("stripes")):GlistText(TEXT("open table"));};
+ return FString::Printf(TEXT("%s (%s)  %d : %d  %s (%s)"),*GlistText(TEXT("YOU")),*Label(0),Scores[0],Scores[1],*GlistText(TEXT("BOT")),*Label(1));
 }
 FString AGlistBilliards::Instructions() const
 {
- if(bBallInHand&&Turn==0)return GlistText(TEXT("WASD — place cue ball    LMB / Space — confirm    E / Esc — leave"),TEXT("WASD — поставить биток    ЛКМ / Пробел — подтвердить    E / Esc — выйти"));
- return FString::Printf(TEXT("%s   %d%%\n%s"),*GlistText(TEXT("Power"),TEXT("Сила")),FMath::RoundToInt(Power*100),*GlistText(TEXT("Mouse — aim · wheel — power · hold/release LMB — shoot · Space — shoot · R — new game · E / Esc — leave"),TEXT("Мышь — прицел · колесо — сила · зажать и отпустить ЛКМ — удар · Пробел — удар · R — новая игра · E / Esc — выйти")));
+ if(bBallInHand&&Turn==0)return GlistText(TEXT("WASD — place cue ball    LMB / Space — confirm    E / Esc — leave"));
+ return FString::Printf(TEXT("%s   %d%%\n%s"),*GlistText(TEXT("Power")),FMath::RoundToInt(Power*100),*GlistText(TEXT("Mouse — aim · wheel — power · hold/release LMB — shoot · Space — shoot · R — new game · E / Esc — leave")));
 }

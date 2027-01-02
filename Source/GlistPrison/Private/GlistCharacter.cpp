@@ -9,6 +9,7 @@
 #include "DayNightCycleManager.h"
 #include "GlistRoomDoor.h"
 #include "GlistCodeGate.h"
+#include "GlistSafe.h"
 #include "GlistPullUpBar.h"
 #include "GlistBenchPress.h"
 #include "GlistBilliards.h"
@@ -313,6 +314,14 @@ void AGlistCharacter::Interact()
     }
     for(TActorIterator<AGlistCodeGate> It(GetWorld());It;++It)
         if(It->CanUse(this,true)){OpenGateKeypad(*It);return;}
+    FHitResult SafeHit;
+    if (auto* Safe = AGlistSafe::FindInView(*this, View, SafeHit); Safe && Safe->GetPrompt(SafeHit))
+    {
+        if (Safe->IsDial(SafeHit)) OpenSafeDial(*Safe);
+        else if (Safe->IsKeypad(SafeHit)) OpenWallSafeKeypad(*Safe);
+        else ServerInteract(Safe, View);
+        return;
+    }
     AGlistPullUpBar* Bar = FindPullUpBar();
     AActor* Best = Bar;
     float Distance = Bar ? FVector::DistSquared(GetActorLocation(), Bar->GetUseLocation()) : MAX_flt;
@@ -353,6 +362,13 @@ void AGlistCharacter::ServerInteract_Implementation(AActor* Target,FRotator Inte
     if (PullUpBar)
     {
         if (Target == PullUpBar) PullUpBar->Release(*this);
+        return;
+    }
+    if (auto* Safe = Cast<AGlistSafe>(Target))
+    {
+        FHitResult Hit;
+        if (AGlistSafe::FindInView(*this, InteractionView, Hit) == Safe && Safe->Use(*this, Hit))
+            MulticastInteractionGesture(Hit.ImpactPoint);
         return;
     }
     if (auto* Bar = Cast<AGlistPullUpBar>(Target))
@@ -444,6 +460,7 @@ void AGlistCharacter::Tick(float Dt)
 {
     PreImpactVelocity=GetVelocity();
     Super::Tick(Dt);
+    UpdateSafeDialMode();
     UpdateInteractionGesture(Dt);
     UpdatePullUpInput(Dt);
     FVector Eye=FirstPersonCamera->GetRelativeLocation();

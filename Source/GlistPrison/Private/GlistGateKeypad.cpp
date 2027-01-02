@@ -1,3 +1,5 @@
+#include "GlistLocalization.h"
+#include "GlistInteractionStyle.h"
 #include "SGlistKeypadArtwork.h"
 #include "Engine/Texture2D.h"
 #include "Engine/StaticMeshActor.h"
@@ -6,6 +8,8 @@
 #include "GlistCharacter.h"
 #include "GlistActionAudio.h"
 #include "GlistCodeGate.h"
+#include "GlistSafe.h"
+#include "Camera/CameraActor.h"
 #include "GlistPullUpBar.h"
 #include "GlistBenchPress.h"
 #include "GlistBilliards.h"
@@ -45,6 +49,14 @@ public:
   KeyStyle.SetDisabled(FSlateNoResource());KeyStyle.SetNormalPadding(FMargin(0));KeyStyle.SetPressedPadding(FMargin(0));
   TSharedRef<SConstraintCanvas> Canvas=SNew(SConstraintCanvas);
   Canvas->AddSlot().Alignment(FVector2D::ZeroVector).Offset(FMargin(0,0,500,454))[SNew(SGlistKeypadArtwork,&ArtworkBrush)];
+  Canvas->AddSlot().Alignment(FVector2D::ZeroVector).Offset(FMargin(90,17,210,39))
+   [SNew(SBorder).BorderImage(&HeaderBrush).Padding(6,0).VAlign(VAlign_Center)
+    [SNew(STextBlock).Text_Lambda([]{return GlistLabel(TEXT("Enter code")).ToUpper();})
+     .Font(FCoreStyle::GetDefaultFontStyle("Bold",20)).ColorAndOpacity(FLinearColor(.025f,.016f,.007f))]];
+  Canvas->AddSlot().Alignment(FVector2D::ZeroVector).Offset(FMargin(76,77,348,24))
+   [SNew(SBorder).BorderImage(&InstructionBrush).Padding(0).HAlign(HAlign_Center).VAlign(VAlign_Center)
+    [SNew(STextBlock).Text_Lambda([]{return GlistLabel(TEXT("Enter a 4-digit access code"));})
+     .Font(FCoreStyle::GetDefaultFontStyle("Regular",14)).ColorAndOpacity(GlistInteractionStyle::Ink)]];
   Canvas->AddSlot().Alignment(FVector2D::ZeroVector).Offset(FMargin(441,0,53,49))[SNew(SButton).ButtonStyle(&KeyStyle).IsFocusable(false).OnClicked_Lambda([this]{bClosing=true;return FReply::Handled();})];
   for(int32 I=0;I<4;++I)
   {
@@ -69,7 +81,7 @@ public:
      .OnClicked_Lambda([this,Value]{Press(Value);return FReply::Handled();})];
    }
   Canvas->AddSlot().Alignment(FVector2D::ZeroVector).Offset(FMargin(55,417,390,20))[SNew(SBox).HAlign(HAlign_Center)
-   [SNew(STextBlock).Text_Lambda([this]{return FText::FromString(Status);}).Font(FCoreStyle::GetDefaultFontStyle("Regular",12)).ColorAndOpacity_Lambda([this]{return bSuccess?FLinearColor(.3f,.85f,.4f,1):FLinearColor(.95f,.45f,.25f,1);})]];
+   [SNew(STextBlock).Text_Lambda([this]{return GlistLabel(*Status);}).Font(FCoreStyle::GetDefaultFontStyle("Regular",12)).ColorAndOpacity_Lambda([this]{return bSuccess?FLinearColor(.3f,.85f,.4f,1):FLinearColor(.95f,.45f,.25f,1);})]];
   ChildSlot[SNew(SOverlay)
    +SOverlay::Slot()[SAssignNew(BackgroundBlur,SBackgroundBlur).BlurStrength(0.f)]
    +SOverlay::Slot()[SNew(SBorder).BorderImage(&DimBrush)]
@@ -108,7 +120,7 @@ public:
   }
   const float Shake=ErrorTime>0?FMath::Sin((.65f-ErrorTime)*65.f)*7.f*(ErrorTime/.65f):0.f;
   Digits[3]->SetRenderTransform(FSlateRenderTransform(FVector2D(Shake,0)));
-  if(bPending&&(PendingTime+=Dt)>5.f){bPending=false;Status=TEXT("Нет ответа. Попробуйте ещё раз");}
+  if(bPending&&(PendingTime+=Dt)>5.f){bPending=false;Status=TEXT("No response. Try again.");}
   Fade=FMath::Clamp(Fade+(bClosing?-Step/.28f:Step/.32f),0.f,1.f);
   const float Ease=Fade*Fade*(3.f-2.f*Fade);
   SetRenderOpacity(Ease);BackgroundBlur->SetBlurStrength(2.5f*Ease);
@@ -120,7 +132,7 @@ public:
   if(Success&&!bSuccess&&Owner.IsValid()&&Gate.IsValid()&&Gate->SuccessSound)
    UGameplayStatics::PlaySound2D(Owner.Get(),Gate->SuccessSound,.55f);
   bPending=false;bSuccess=Success;AutoSubmit=0;
-  Status=Success?TEXT("Доступ разрешён"):TEXT("Неверный код — попробуйте ещё раз");
+  Status=Success?TEXT("Access granted"):TEXT("Incorrect code. Try again.");
   if(!Success)ErrorTime=.65f;
  }
 private:
@@ -139,8 +151,8 @@ private:
    Status.Empty();return;
   }
   AutoSubmit=0;
-  if(Entry.Len()!=4){Status=TEXT("Введите все четыре цифры");return;}
-  if(Owner.IsValid()&&Gate.IsValid()){bPending=true;PendingTime=0;Status=TEXT("Проверка…");Owner->SubmitGateCode(Gate.Get(),Entry);}
+  if(Entry.Len()!=4){Status=TEXT("Enter all four digits");return;}
+  if(Owner.IsValid()&&Gate.IsValid()){bPending=true;PendingTime=0;Status=TEXT("Checking…");Owner->SubmitGateCode(Gate.Get(),Entry);}
  }
  TWeakObjectPtr<AGlistCharacter> Owner;TWeakObjectPtr<AGlistCodeGate> Gate;
  TSharedPtr<SBox> Panel;FString Entry,Status;
@@ -151,6 +163,8 @@ private:
  FSlateRoundedBoxBrush DashBrush{FLinearColor::White,1.5f};
  const FLinearColor Amber{.95f,.56f,.06f,1};
  FSlateRoundedBoxBrush DimBrush{FLinearColor(0,0,0,.18f),0.f};
+ FSlateRoundedBoxBrush HeaderBrush{FLinearColor(.72f,.35f,.012f),0.f};
+ FSlateRoundedBoxBrush InstructionBrush{FLinearColor(.032f,.024f,.014f),0.f};
 };
 }
 void AGlistCharacter::OpenGateKeypad(AGlistCodeGate* Gate)
@@ -173,9 +187,14 @@ void AGlistCharacter::CloseGateKeypad()
  if(!GateKeypadWidget.IsValid())return;
  if(auto* PC=Cast<APlayerController>(Controller))
  {
+  if(SafeDialCamera.IsValid())
+   PC->SetViewTargetWithBlend(SafePreviousViewTarget.IsValid() ? SafePreviousViewTarget.Get() : this,
+                              .32f, VTBlend_Cubic, 0.f, true);
   if(PC->GetLocalPlayer()&&GetWorld()->GetGameViewport())GetWorld()->GetGameViewport()->RemoveViewportWidgetForPlayer(PC->GetLocalPlayer(),GateKeypadWidget.ToSharedRef());
   PC->SetIgnoreMoveInput(false);PC->SetIgnoreLookInput(false);PC->bShowMouseCursor=false;PC->SetInputMode(FInputModeGameOnly());
  }
+ if(auto* Camera=SafeDialCamera.Get()) Camera->SetLifeSpan(.5f);
+ ActiveDialSafe.Reset();ActiveWallSafe.Reset();SafeDialCamera.Reset();SafePreviousViewTarget.Reset();
  GateKeypadWidget.Reset();ActiveCodeGate.Reset();
 }
 void AGlistCharacter::SubmitGateCode(AGlistCodeGate* Gate,const FString& Code){ServerSubmitGateCode(Gate,Code);}
@@ -202,9 +221,12 @@ public:
  {
   WeakPC=PC;SetCanTick(true);SetVisibility(EVisibility::HitTestInvisible);
   ChildSlot[SNew(SConstraintCanvas)
-   +SConstraintCanvas::Slot().Alignment(FVector2D(.5f,1.f)).Offset_Lambda([this]{return FMargin(Position.X,Position.Y+5*(1-Alpha),210,42);})
-   [SAssignNew(Hint,SBorder).BorderImage(&Brush).Padding(12,8)
-    [SAssignNew(Label,STextBlock).Justification(ETextJustify::Center).Font(FCoreStyle::GetDefaultFontStyle("Bold",14)).ColorAndOpacity(FLinearColor(.95f,.73f,.3f,1))]]];
+   +SConstraintCanvas::Slot().AutoSize(true).Alignment(FVector2D(.5f,1.f))
+   .Offset_Lambda([this]{return FMargin(Position.X,Position.Y+5*(1-Alpha),0,0);})
+   [SAssignNew(Hint,SOverlay)
+    +SOverlay::Slot()[SNew(GlistInteractionStyle::SMetalFrame)]
+    +SOverlay::Slot().Padding(15,7)
+    [GlistInteractionStyle::KeyAction(TAttribute<FText>::CreateLambda([this]{return GlistLabel(CurrentPrompt);}))]]];
   Hint->SetRenderOpacity(0);
   Hint->SetVisibility(EVisibility::Hidden);
  }
@@ -215,7 +237,7 @@ public:
   FVector Anchor = FVector::ZeroVector;
   const TCHAR* Prompt = nullptr;
   const bool bCentered = User && (User->IsSleeping() || User->IsSeated()) && !User->IsPauseMenuOpen();
-  if (bCentered) Prompt = TEXT("E  —  Встать");
+  if (bCentered) Prompt = TEXT("Stand up");
   if(User&&!User->IsGateKeypadOpen()&&!User->IsPauseMenuOpen()&&!User->GetPullUpBar())
   {
    BedRefresh -= Dt;
@@ -232,27 +254,36 @@ public:
     if(It->IsOpen()||!It->CanUse(User,true))continue;
     FVector Center,Extent;It->Keypad->GetActorBounds(false,Center,Extent);
     Anchor=Center+FVector(0,0,Extent.Z+12);
-    Prompt=TEXT("E  —  Ввести код");
+    Prompt=TEXT("Enter code");
     break;
    }
    if (!Prompt)
+   {
+    FHitResult SafeHit;
+    if (const auto* Safe = AGlistSafe::FindInView(*User, PC->GetControlRotation(), SafeHit))
+    {
+     Anchor = SafeHit.ImpactPoint + FVector(0, 0, 9);
+     Prompt = Safe->GetPrompt(SafeHit);
+    }
+   }
+   if (!Prompt)
     for(TActorIterator<AGlistBilliards> It(User->GetWorld());It;++It)if(It->CanPlay(User))
-    {Anchor=It->GetActorLocation()+FVector(0,0,120);Prompt=TEXT("E  —  Бильярд с ботом");break;}
+    {Anchor=It->GetActorLocation()+FVector(0,0,120);Prompt=TEXT("Play pool vs. bot");break;}
    if (!Prompt)
     if (const auto* Bar = User->FindPullUpBar())
     {
      Anchor = Bar->GetUseLocation() + FVector(0, 0, 62);
-     Prompt = Bar->IsA<AGlistBenchPress>() ? TEXT("E  —  Жим лёжа") : TEXT("E  —  Турник");
+     Prompt = Bar->IsA<AGlistBenchPress>() ? TEXT("Bench press") : TEXT("Pull-up bar");
     }
    if (!Prompt && NearbyBed.IsValid())
    {
     Anchor = NearbyBed->GetActorLocation() + FVector(0, 0, 50);
-    Prompt = TEXT("E  —  Лечь");
+    Prompt = TEXT("Lie down");
    }
    if (!Prompt && NearbySeat.IsValid())
    {
     Anchor = SeatAnchor;
-    Prompt = TEXT("E  —  Сесть");
+    Prompt = TEXT("Sit");
    }
   }
   bool Show=false;
@@ -262,35 +293,27 @@ public:
    int32 X,Y;PC->GetViewportSize(X,Y);
    if(X>0&&Y>0)
    {
+    CurrentPrompt = Prompt;
     const FVector2D Size=G.GetLocalSize();
+    const double Inset=FMath::Min(Size.X*.5,FMath::Max(110.,Hint->GetDesiredSize().X*.5+8.));
     Position=bCentered ? FVector2D(Size.X*.5, Size.Y*.88)
-     : FVector2D(FMath::Clamp(Screen.X*Size.X/X,110.,FMath::Max(110.,Size.X-110)),FMath::Clamp(Screen.Y*Size.Y/Y,50.,FMath::Max(50.,Size.Y-15)));
-    if (LastPrompt != Prompt)
-    {
-     LastPrompt = Prompt;
-     Label->SetText(FText::FromString(Prompt));
-    }
+     : FVector2D(FMath::Clamp(Screen.X*Size.X/X,Inset,Size.X-Inset),FMath::Clamp(Screen.Y*Size.Y/Y,50.,FMath::Max(50.,Size.Y-15)));
     Show=true;
    }
   }
   const float Step=FMath::Min(Dt,.05f);
   Alpha=FMath::Clamp(Alpha+(Show?Step/.28f:-Step/.22f),0.f,1.f);
   const float Ease=Alpha*Alpha*(3-2*Alpha);
-  // Rounded-box outlines have their own tint; fade it too, then stop painting
-  // the complete hint once the transition ends (the parent keeps ticking).
-  Brush.OutlineSettings.Color=FLinearColor(.5f,.36f,.1f,Ease);
   Hint->SetRenderOpacity(Ease);
   Hint->SetVisibility(Alpha>0?EVisibility::HitTestInvisible:EVisibility::Hidden);
  }
 private:
- TWeakObjectPtr<APlayerController> WeakPC;TSharedPtr<SBorder> Hint;FVector2D Position=FVector2D::ZeroVector;float Alpha=0;
+ TWeakObjectPtr<APlayerController> WeakPC;TSharedPtr<SOverlay> Hint;FVector2D Position=FVector2D::ZeroVector;float Alpha=0;
  TWeakObjectPtr<AStaticMeshActor> NearbySeat;
  FVector SeatAnchor = FVector::ZeroVector;
- TSharedPtr<STextBlock> Label;
- FString LastPrompt;
+ const TCHAR* CurrentPrompt = TEXT("");
  TWeakObjectPtr<AStaticMeshActor> NearbyBed;
  float BedRefresh=0.f;
- FSlateRoundedBoxBrush Brush{FLinearColor(.02f,.02f,.015f,.88f),6.f,FLinearColor(.5f,.36f,.1f,1),1.f};
 };
 TSharedRef<SWidget> MakeGlistInteractionHint(APlayerController* Controller)
 {

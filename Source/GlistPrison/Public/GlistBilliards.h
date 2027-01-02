@@ -57,7 +57,7 @@ private:
  int32 Scores[2]={0,0},Groups[2]={0,0},Turn=0,FirstContact=-1,Winner=-1;
  bool bMoving=false,bCharging=false,bBallInHand=false,bBreak=true,bStarted=false,bFoul=false,bRailAfter=false;
  bool bPlayerWasHidden=false;
- FString Notice;
+ const TCHAR* Notice = nullptr;
  void Step(float Dt);
  void ResolveShot();
  void BotShoot();
